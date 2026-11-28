@@ -185,8 +185,10 @@ auditor.
 
 Pásalo con `configurar(smn_file = "<ruta>")`. Si no lo tiene o no lo sabe, **sigue**: la muestra
 saldrá con tokens de reserva —los nombres no salen del equipo igual— y el papel lo hace constar.
-Y si ofrece algo que no es un `.smn` —un Excel de la contabilidad—, el MCP lo rechaza sin tocar
-el estado: no insistas ni intentes convertirlo.
+Si lo tiene en Excel (`.xlsx`) con la estructura del diario normalizado —`FECHA`, `ASIENTO`, `CUENTA`,
+`DEBE` y `HABER` o `SALDO`—, también vale: pásalo igual en `smn_file` y el MCP lo convierte (con un
+diario grande tarda minutos: avísalo antes). Si lo rechaza, traslada al auditor las filas que dice
+y no intentes convertirlo tú. Otro formato (`.xls`, `.csv`) se guarda antes como `.xlsx` en Excel.
 
 Si el fichero activo es un `.gs3`, `configurar` deduce solo el `.cli` del cliente de
 muestreo (`cli_file`). Si dice «sin cliente de muestreo vinculado», pregunta al usuario si

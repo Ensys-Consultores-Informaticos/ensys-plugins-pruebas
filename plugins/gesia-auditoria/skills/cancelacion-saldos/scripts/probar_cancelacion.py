@@ -709,6 +709,19 @@ def main() -> int:
                 print("OK  9999918 (papel): la hoja de criterios lleva la tercera fila y los grupos por paso")
         else:
             fallos.append("9999918: el papel no se ha podido generar")
+        # MCP 1.29.0: con el diario aportado por el auditor, el papel lo dice; sin --fuente, no
+        ruta_f = tmp / "pfuente.xlsx"
+        subprocess.run([sys.executable, str(Path(__file__).resolve().parent / "generar_papel.py"),
+                        "--entrada", str(tmp / "e18.json"), "--salida", str(ruta_f), "--generado", GENERADO,
+                        "--fuente", "Diario aportado por el auditor: diario.xlsx (en Excel, 12 filas)"],
+                       capture_output=True)
+        crit_f = (" ".join(str(c.value) for row in load_workbook(ruta_f)["Criterios y hallazgos"].iter_rows()
+                           for c in row if c.value) if ruta_f.exists() else "")
+        if "Diario analizado" not in crit_f or "diario.xlsx" not in crit_f or "No es el diario importado" not in crit_f \
+                or (ruta18.exists() and "Diario analizado" in crit18):
+            fallos.append("--fuente: con el diario aportado la hoja de criterios tiene que decirlo, y sin él no")
+        else:
+            print("OK  --fuente: el diario aportado por el auditor consta en la hoja de criterios, y sin --fuente no")
 
     # -- la hoja «Uso de IA» (docs/evidencia-uso-ia.md): punteo previo parcial (06),
     # descuadrado (07) y una apertura por deduccion (13), en un solo papel. Lo del equipo

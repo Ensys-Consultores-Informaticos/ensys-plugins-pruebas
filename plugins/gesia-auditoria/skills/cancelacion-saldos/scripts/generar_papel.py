@@ -264,6 +264,11 @@ def _hoja_criterios(ws, h: dict) -> None:
     ws.column_dimensions["C"].width = 68
 
     f = 3
+    if h.get("fuente_diario"):
+        # MCP 1.29.0: el diario no es el importado en Gesia, y el papel tiene que decirlo
+        f = linea(f, "Diario analizado", "aportado",
+                  str(h["fuente_diario"]) + ". No es el diario importado en el expediente de Gesia.")
+        f += 1
     f = titulo(f, "COMO SE HAN FORMADO LOS GRUPOS")
     f = linea(f, "1 · Punteo previo de la contabilidad", None,
               "Si el diario trae la columna Indice, esos grupos se respetan tal cual "
@@ -463,6 +468,9 @@ def main() -> int:
     p.add_argument("--salida", required=True)
     p.add_argument("--generado", required=True,
                    help="fecha de generacion, dd/mm/aaaa: nada aqui lee el reloj")
+    p.add_argument("--fuente", default="",
+                   help="de donde sale el diario si no es el importado en Gesia: el que aporto el "
+                        "auditor (MCP 1.29.0). Vacio = el diario del expediente")
     args = p.parse_args()
 
     df = cargar_extracto(args.entrada)
@@ -479,6 +487,7 @@ def main() -> int:
         filas_resumen.append(_hoja_cuenta(wb, cuenta, res, info))
     _rellenar_resumen(ws_resumen, filas_resumen)
     hallazgos = analizar_hallazgos(df, por_cuenta)
+    hallazgos["fuente_diario"] = args.fuente
     _hoja_criterios(ws_criterios, hallazgos)
     # la marca, en la fila 2 del Resumen: este papel no tiene bloque de Realizado /
     # Verificado, y el Resumen es la hoja que se abre para ver el agregado

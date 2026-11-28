@@ -49,6 +49,8 @@ def main() -> int:
                     help="ruta del .xlsx en la carpeta del expediente")
     p.add_argument("--generado", required=True,
                     help="fecha de generacion, dd/mm/aaaa: nada aqui lee el reloj")
+    p.add_argument("--fuente", default="",
+                    help="de donde sale el diario si lo aporto el auditor; vacio = el del expediente")
     args = p.parse_args()
 
     # Los dos scripts leen sus propios argumentos de sys.argv. Se los damos
@@ -63,7 +65,7 @@ def main() -> int:
 
     print("")
     sys.argv = ["generar_papel.py", "--entrada", args.entrada, "--salida", args.salida,
-                "--generado", args.generado]
+                "--generado", args.generado] + (["--fuente", args.fuente] if args.fuente else [])
     if generar_papel.main() != 0:
         return 2
 

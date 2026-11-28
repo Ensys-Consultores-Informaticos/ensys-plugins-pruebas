@@ -202,8 +202,17 @@ otra conversación ha terminado. Las dos comparten el MCP y se pisan el expedien
 la cuenta de lo facilitado.
 
 Si falta `gs3_file`, pide la ruta. Si el servidor API no responde, llama a
-`arrancar_api`. Si el expediente no tiene diario importado, **para**: sin diario no
-hay apuntes que cancelar.
+`arrancar_api`. Si el expediente no tiene diario importado, **pregunta al auditor si aporta él el diario**: el `.smn` normalizado o un Excel (`.xlsx`) con la
+misma estructura —columnas `FECHA`, `ASIENTO`, `CUENTA`, `DEBE` y `HABER` (o `SALDO`); opcionales
+`NOMBRE`, `CONCEPTO`, `APERTURA` e `Indice`—. La ruta la da él: no busques tú ningún fichero en la
+carpeta. Pásalo con `configurar(smn_file = "<ruta>")`; si es un Excel, avisa antes de que con un
+diario grande la conversión tarda minutos. Si `configurar` lo rechaza, traslada al auditor las
+filas que dice y espera a que corrija el Excel: no lo corrijas tú. Con el diario aportado,
+`smn_origen` lo dice, y **el papel tiene que hacer constar que el diario lo aportó el auditor**
+(y, si fue un Excel, su nombre y las filas de `diario_excel`), no que es el importado en Gesia.
+Si no lo aporta, **para**: sin diario no hay apuntes que
+cancelar. Si tiene diario pero no se puede leer (sin descargar de OneDrive, falta el driver), se arregla
+eso: el diario aportado es solo para cuando no hay ninguno importado.
 
 **Pregunta qué cuenta o grupo de cuentas quiere procesar**: una cuenta
 concreta, un grupo (43 clientes, 40 proveedores...), varias cuentas sueltas, **las N
@@ -562,6 +571,10 @@ python "$SKILL/scripts/ejecutar_cancelacion.py" --entrada "$EXTRACTO" --salida "
 `--generado` es la fecha de hoy, que conoces por tu contexto. **La pones tú**: nada en este
 skill lee el reloj. Sin ella el papel no se escribe.
 
+Si el diario lo aportó el auditor (`smn_origen` lo dice), añade `--fuente "Diario aportado por el
+auditor: <nombre del fichero>"` —con «en Excel, <filas> filas» si `diario_excel` trae el resumen—.
+Sale en la hoja de criterios. Con el diario del expediente no se pone.
+
 Salida `2` → **para**: el contrato no se cumple —faltan columnas, hay fechas o
 importes que no se interpretan— y **no se ha escrito nada**.
 
@@ -765,7 +778,8 @@ rehidratar un papel de hace días.
 
 | Situación | Qué sale |
 |---|---|
-| Sin diario importado | **para.** No hay apuntes que cancelar |
+| Sin diario importado | pregunta si el auditor lo aporta (`.smn` o `.xlsx`); si no, **para.** No hay apuntes que cancelar |
+| Diario aportado por el auditor | sigue, y el papel hace constar el origen (fichero aportado, no el importado en Gesia) |
 | Extracto sin FECHA, CUENTA o NOMBRE | **para.** Faltan columnas obligatorias |
 | Extracto sin CONCEPTO pero con `FechaEnConcepto` y `NumeroEnConcepto` | sigue: es lo normal. El papel va sin el texto y con `FECHA DOC.` y `FACTURA` derivadas; la hoja de criterios dice de dónde salen |
 | Extracto sin fecha de documento (ni `FechaEnConcepto` ni CONCEPTO) | sigue: los hallazgos por fecha de documento quedan sin evaluar; A01 lo dice y se cuenta al entregar |
