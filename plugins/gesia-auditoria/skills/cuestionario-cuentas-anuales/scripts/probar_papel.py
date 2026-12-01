@@ -30,6 +30,11 @@ sys.path.insert(0, str(AQUI))
 
 from lib_cuestionario import salida_utf8                   # noqa: E402
 from lib_uso_ia import EFECTO, REVISION, TITULO, VERIFICACION, VERIFICADO  # noqa: E402
+from papel_cuadre import TITULO_ANEXO as ANEXO              # noqa: E402
+
+
+def _cuadre_bien(carpeta: Path) -> dict:
+    return json.loads((carpeta / "cuadre" / "cuadre.json").read_text(encoding="utf-8"))
 
 HUECOS = ["aplicacion", "entorno", "informacion", "modelo", "plugin", "usuario"]
 
@@ -64,9 +69,29 @@ BUENAS = [
 PDF_PRUEBA = "C:\\Expediente\\Cuentas\\Cuentas anuales de prueba.pdf"
 
 
+def cuadre_de_prueba(carpeta: Path, transformar=None) -> Path:
+    """El cuadre.json del expediente sintetico de probar_cuadre.py, hecho con cuadrar_ccaa.py.
+    `transformar(dict)` lo retoca despues, para los casos que tienen que hacer saltar algo."""
+    from probar_cuadre import ejecutar
+
+    carpeta.mkdir(parents=True, exist_ok=True)
+    proc, _ = ejecutar(carpeta)
+    if proc.returncode != 0:
+        raise RuntimeError("cuadrar_ccaa.py terminó en " + str(proc.returncode) + ": " + proc.stderr[:200])
+    ruta = carpeta / "cuadre.json"
+    if transformar:
+        datos = json.loads(ruta.read_text(encoding="utf-8"))
+        transformar(datos)
+        ruta.write_text(json.dumps(datos, ensure_ascii=False), encoding="utf-8")
+    return ruta
+
+
 def _generar(carpeta: Path, respuestas: list, respuestas_xlsx: list | None = None,
-             con_xlsx: bool = True, pdf: str | None = PDF_PRUEBA) -> tuple:
-    """Escribe el Excel y el papel. Devuelve (salidas de los procesos, ruta xlsx, ruta docx)."""
+             con_xlsx: bool = True, pdf: str | None = PDF_PRUEBA, cuadre: Path | str | None = "auto") -> tuple:
+    """Escribe el Excel y el papel. Devuelve (salidas de los procesos, ruta xlsx, ruta docx).
+    Con cuadre="auto", el del expediente sintetico; con None, sin --cuadre."""
+    if cuadre == "auto":
+        cuadre = cuadre_de_prueba(carpeta / "cuadre")
     (carpeta / "cuestionario.json").write_text(json.dumps(CUESTIONARIO), encoding="utf-8")
     (carpeta / "respuestas.json").write_text(json.dumps({"respuestas": respuestas}), encoding="utf-8")
     (carpeta / "resp_xlsx.json").write_text(
@@ -86,8 +111,32 @@ def _generar(carpeta: Path, respuestas: list, respuestas_xlsx: list | None = Non
         orden += ["--pdf", pdf]
     if con_xlsx:
         orden += ["--xlsx", str(xlsx)]
+    if cuadre is not None:
+        orden += ["--cuadre", str(cuadre)]
     b = subprocess.run(orden, capture_output=True, text=True, encoding="utf-8", env=entorno)
     return (a, b), xlsx, docx_
+
+
+def encabezados(ruta) -> list:
+    import docx
+
+    return [p.text for p in docx.Document(str(ruta)).paragraphs if p.style.name.startswith("Heading")]
+
+
+def texto_parrafos(ruta) -> str:
+    import docx
+
+    return "\n".join(p.text for p in docx.Document(str(ruta)).paragraphs)
+
+
+def filas_tabla_con(ruta, cabecera0: str) -> int:
+    """Filas de datos de la primera tabla cuya primera celda de cabecera es `cabecera0`."""
+    import docx
+
+    for t in docx.Document(str(ruta)).tables:
+        if t.rows and t.rows[0].cells[0].text == cabecera0:
+            return len(t.rows) - 1
+    return -1
 
 
 def textos_runs(ruta) -> list:
@@ -209,6 +258,65 @@ def casos(tmp: Path):
     (_, _), _, papel_sin = _generar(sin, BUENAS, con_xlsx=False)
     yield ("sin --xlsx, el papel dice que el Excel no se ha cotejado",
            lambda: "no se ha cotejado con este papel" in texto_tablas(papel_sin))
+
+    # El apartado «Incorrecciones» (papel_cuadre.py), con el cuadre del expediente sintetico
+    yield ("el papel lleva el apartado «Incorrecciones», despues del resumen y antes de los «No»",
+           lambda: encabezados(papel).index("Incorrecciones") == encabezados(papel).index("Resumen") + 1
+           and encabezados(papel).index("Incorrecciones")
+           < next(i for i, h in enumerate(encabezados(papel)) if h.startswith("Desgloses que no figuran")))
+    yield ("dice que la diferencia es entre dos cifras y que la incorreccion la decide el auditor",
+           lambda: "si constituye una incorrección lo decide el auditor" in texto_parrafos(papel))
+    yield ("con la diferencia del inmovilizado y lo que la explica",
+           lambda: "Activo A)II. Inmovilizado material" in texto_tablas(papel)
+           and "2.050,00" in texto_tablas(papel)
+           and "coincide con el saldo del cliente antes de ajustes" in texto_tablas(papel))
+    yield ("la linea con saldo que el PDF no presenta, y la del PDF sin equivalente",
+           lambda: "V. Inversiones financieras a corto plazo" in texto_tablas(papel)
+           and "Subvenciones pendientes de cobro" in texto_tablas(papel))
+    yield ("la diferencia de los cuadros, con la cuenta con que se compara",
+           lambda: "(cuenta 281)" in texto_tablas(papel))
+    yield ("el anexo va despues de las limitaciones y antes del uso de IA, con todas las cifras",
+           lambda: encabezados(papel).index("Alcance y limitaciones")
+           < encabezados(papel).index(ANEXO) < encabezados(papel).index(TITULO)
+           and filas_tabla_con(papel, "Línea de Gesia") == _cuadre_bien(bien)["resumen"]["estados"]["comparadas"])
+    yield ("la ficha resume el cuadre",
+           lambda: _ficha(papel).get("Cuadre con el expediente", "").startswith("Diferencias en los estados: 14;"))
+    yield ("las limitaciones dicen que las cifras las transcribio la herramienta",
+           lambda: "las ha transcrito la herramienta desde el PDF" in texto_parrafos(papel))
+    yield ("el uso de IA cita las comprobaciones del cuadre y la resta",
+           lambda: "Comprobado al cuadrar: el balance del expediente cuadra" in texto_tablas(papel)
+           and "la diferencia es la resta de las dos cifras" in texto_tablas(papel))
+
+    nocu = tmp / "nocu"
+    nocu.mkdir()
+    (_, _), _, papel_nocu = _generar(nocu, BUENAS, cuadre=None)
+    yield ("sin --cuadre: el apartado dice que no se hizo, con ATENCIÓN, y sin anexo",
+           lambda: "no se ha hecho el cuadre" in texto_parrafos(papel_nocu)
+           and "ATENCIÓN: no se ha hecho el cuadre" in texto_tablas(papel_nocu)
+           and ANEXO not in encabezados(papel_nocu)
+           and "no se han cuadrado con el expediente en esta ejecución" in texto_parrafos(papel_nocu))
+
+    def _no_realizado(d):
+        d.clear()
+        d.update({"estado": "no_realizado", "motivo": "el balance del expediente de 2025 no cuadra",
+                  "avisos": []})
+    nr = tmp / "nr"
+    nr.mkdir()
+    (_, _), _, papel_nr = _generar(nr, BUENAS, cuadre=cuadre_de_prueba(nr / "cuadre", _no_realizado))
+    yield ("cuadre no realizado: el papel dice por qué, con ATENCIÓN",
+           lambda: "No se ha podido hacer el cuadre: el balance del expediente de 2025 no cuadra"
+           in texto_parrafos(papel_nr) and "ATENCIÓN: el cuadre" in texto_tablas(papel_nr))
+
+    def _tocado(d):
+        for x in d["estados"]:
+            if x["clase"] == "diferencia":
+                x["diferencia"] = x["diferencia"] + 100
+                break
+    toc = tmp / "toc"
+    toc.mkdir()
+    (_, _), _, papel_toc = _generar(toc, BUENAS, cuadre=cuadre_de_prueba(toc / "cuadre", _tocado))
+    yield ("una diferencia que no es la resta de sus cifras sale con ATENCIÓN",
+           lambda: "ATENCIÓN: hay diferencias del cuadre que no son la resta" in texto_tablas(papel_toc))
 
     yield ("lib_uso_ia.py es identico en todos los skills que lo llevan", copias_iguales)
 

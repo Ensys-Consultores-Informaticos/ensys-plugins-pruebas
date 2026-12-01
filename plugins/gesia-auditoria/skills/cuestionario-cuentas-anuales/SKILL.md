@@ -2,15 +2,17 @@
 name: cuestionario-cuentas-anuales-gesia
 description: >
   Rellena el cuestionario de revisión del contenido de la memoria de un expediente de
-  Gesia a partir de las cuentas anuales del cliente en PDF: un Excel con el formato de
+  Gesia a partir de las cuentas anuales del cliente en PDF —un Excel con el formato de
   exportación de Gesia, listo para importar, y un papel en Word que justifica cada
-  respuesta. Úsalo si piden revisar la memoria, contestar el cuestionario de cuentas
-  anuales o comprobar qué desgloses faltan, o dicen "revisa la memoria", "rellena el
-  AG)20" o "checklist de la memoria". NO es para el diario contable, ni para ratios o
-  revisión analítica. SI SOLO DICEN «CUENTAS ANUALES», NO LANCES NADA: este revisa EL
-  CONTENIDO DE LA MEMORIA y necesita el PDF; estados-financieros revisa LAS CIFRAS del
-  expediente, sin PDF. Pregunta cuál quieren. Requiere el servidor API de Gesia arrancado
-  y las cuentas anuales en PDF.
+  respuesta— y cuadra las cifras del PDF (balance, pérdidas y ganancias y cuadros de la
+  memoria) con el saldo auditado del expediente, en un apartado de incorrecciones. Úsalo si
+  piden revisar la memoria, contestar el cuestionario de cuentas anuales, comprobar qué
+  desgloses faltan o si las cuentas anuales del cliente cuadran con Gesia, o dicen "revisa
+  la memoria", "rellena el AG)20" o "checklist de la memoria". NO es para el diario
+  contable, ni para ratios o revisión analítica. SI SOLO DICEN «CUENTAS ANUALES», NO
+  LANCES NADA: este revisa EL PDF DEL CLIENTE y lo necesita; estados-financieros revisa LAS
+  CIFRAS del expediente, sin PDF. Pregunta cuál quieren. Requiere el servidor API de Gesia
+  arrancado y las cuentas anuales en PDF.
 ---
 
 # Revisión del contenido de la memoria (Gesia)
@@ -27,8 +29,9 @@ Los dos scripts de generación crean esa carpeta si no existe. No hace falta `mk
 ## Antes de empezar: ¿te han pedido la memoria, o las cifras?
 
 **«Cuentas anuales» no es este skill, ni es el otro: son las dos cosas.** Aquí se revisa **el
-contenido de la memoria** contra el PDF del cliente; las cifras del expediente —balance,
-resultados, patrimonio neto y flujos— las revisa `estados-financieros`, que no necesita PDF.
+PDF del cliente**: el contenido de la memoria contra el cuestionario, y sus cifras contra el
+expediente. Las cifras del expediente por sí mismas —balance, resultados, patrimonio neto y
+flujos— las revisa `estados-financieros`, que no necesita PDF.
 
 Si la petición no distingue, **pregunta antes de tocar nada** y ofrece las dos. La pista más
 fiable: **sin PDF del cliente este skill no puede trabajar**, y el otro no lo necesita. Esa pista
@@ -127,7 +130,8 @@ claro— y por eso el papel las declara aparte (paso 8).
 **`contexto_expediente()` va siempre, después del perfil, aunque ya lo tengas en la
 conversación.** Lo que se leyó antes con otro perfil cuenta para aquel procedimiento, no para
 este: si no lo vuelves a pedir, el apartado de uso de IA no lo lista como facilitado y el papel
-dice menos de lo que se usó.
+dice menos de lo que se usó. **Anota de su respuesta la importancia relativa de trabajo
+(`IR_T`)**: el cuadre del paso 5 bis la necesita para marcar las diferencias triviales.
 
 Si falta `gs3_file`, **pide la ruta al usuario**. No la adivines. Si `configurar` dice que el
 servidor API no responde, **llama a `arrancar_api`**: lo levanta en el equipo del auditor y
@@ -274,8 +278,11 @@ exportar_consulta(
   ruta = "<en local: $TRABAJO/cuestionario.json — en Cowork: <raíz conectada>/_tmp_cowork/cuestionario.json>")
 ```
 
-<!-- solo-cowork -->**En Cowork, súbelo después con `device_stage_files`** y trabaja con la copia
-del sandbox. Si exportas a una ruta que no esté bajo una carpeta conectada, no
+<!-- solo-cowork -->**En Cowork, súbelos con `device_stage_files` cuando hayas hecho también las
+cuatro exportaciones del cuadre que vienen más abajo: los cinco juntos** (`cuestionario.json`,
+`ejercicios.json`, `estructura.json`, `cuentas.json` y `ajustes.json`, nombrados uno a uno), y
+trabaja con la copia del sandbox. Un fichero exportado después de la subida no está en el
+sandbox. Si exportas a una ruta que no esté bajo una carpeta conectada, no
 se puede subir y el fichero no le sirve al script: hay que reexportarlo.
 
 Si `device_stage_files` falla por permisos, pide acceso con `device_request_folder_access`
@@ -299,6 +306,57 @@ contrato avisa de que faltan preguntas. El PYME son 154 filas.
 que pasar por tu contexto: son 129 KB de texto del máster que no aportan nada hasta que hay
 que contestar una sección concreta, y para eso está `mostrar_seccion.py`.
 
+**Y en la misma tanda, lo que necesita el cuadre de las cifras (paso 5 bis)**: cuatro
+exportaciones más, a la misma carpeta que `cuestionario.json`.
+
+```
+exportar_consulta(sql = "SELECT CodigoAuditoria, Año FROM Auditorias",
+                  ruta = "<la carpeta de cuestionario.json>/ejercicios.json")
+
+exportar_consulta(
+  sql = "SELECT CodigoCCAA, 'Balance' AS Estado,
+                IIf(CodigoClase='A','ACTIVO','PASIVO') AS Activo_Pasivo, CodigoClase,
+                CodigoAMostrar, Concepto, CuentasAsignables, CodigoSeccion, CodigoEpigrafe,
+                CodigoDesglose, CodigoSubDesglose, Null AS CodigoOrdenI,
+                SaldoAuditoria1, SaldoAuditoria2, SaldoAuditoria3, SaldoAuditoria4,
+                SaldoAuditoria5
+         FROM EstructuraBalance
+         UNION ALL
+         SELECT CodigoCCAA, 'PyG', '', CodigoClase, CodigoAMostrar, ConceptoIngresos,
+                CuentasAsignables, CodigoSeccion, CodigoEpigrafe, CodigoDesglose,
+                CodigoSubDesglose, CodigoOrdenI, SaldoAuditoria1, SaldoAuditoria2,
+                SaldoAuditoria3, SaldoAuditoria4, SaldoAuditoria5
+         FROM EstructuraPyG WHERE CodigoClase IN ('I','T','ST')",
+  ruta = "<la carpeta de cuestionario.json>/estructura.json")
+
+exportar_consulta(
+  sql = "SELECT ca.Cuenta, ca.CodigoAuditoria, ca.Digitos, ca.CodigoCCAA, ca.AsignadaCCAA,
+                ca.SaldoAuditoria, c.SaldoCliente, c.SaldoAj, c.SaldoRec
+         FROM CuentasAuditorias AS ca LEFT JOIN Cuentas AS c ON ca.Cuenta = c.Cuenta
+         WHERE ca.CodigoAuditoria IN ('1','2','3')",
+  ruta = "<la carpeta de cuestionario.json>/cuentas.json")
+
+exportar_consulta(
+  sql = "SELECT p.Cuenta, a.Aprobado, Sum(p.Debe) AS Debe, Sum(p.Haber) AS Haber,
+                Count(*) AS Apuntes
+         FROM Asientos AS a INNER JOIN Apuntes AS p ON a.NumeroAsiento = p.NumeroAsiento
+         GROUP BY p.Cuenta, a.Aprobado",
+  ruta = "<la carpeta de cuestionario.json>/ajustes.json")
+```
+
+Tal cual, y tampoco se abren. Tres detalles que son a propósito:
+
+- **El plan va sin la columna `Nombre`.** Las cuentas de proveedores y clientes se llaman
+  como el tercero, y el cuadre compara importes por código de cuenta: no necesita ningún
+  nombre, así que no viaja ninguno.
+- **`CodigoAuditoria` va entrecomillado**: el campo es texto, y sin comillas Access responde
+  que no coinciden los tipos. El 1 es el ejercicio en curso, el 2 el anterior y el 3 el de
+  antes, que es el que da el saldo inicial del cuadro comparativo de la memoria. **El año de
+  cada uno sale de `ejercicios.json`**, nunca de la posición.
+- **Los ajustes van agregados por cuenta y por la casilla de aprobado**: decenas de filas. El
+  script comprueba con ellos que el saldo auditado recoge los ajustes aprobados y no los
+  demás.
+
 ### Paso 5 — Verificar el contrato (puede abortar)
 
 ```bash
@@ -309,6 +367,126 @@ python "$SKILL/scripts/verificar_contrato.py" \
 Salida `2` → **para**. No se genera nada. Salida `1` son avisos: léelos, sobre todo el
 **C12**, que dice si el cuestionario ya tenía respuestas. Si las tenía, **pregunta al
 usuario** si se rellenan solo los huecos o se rehace entero, antes de seguir.
+
+### Paso 5 bis — Transcribir las cifras y cuadrarlas con el expediente
+
+Antes de contestar el cuestionario, con el PDF recién leído: el apartado «Incorrecciones» del
+papel. Compara las cifras de las cuentas anuales con el **saldo auditado** del expediente
+—`SaldoAuditoria`: el del cliente con los ajustes y reclasificaciones aprobados—. **Tú
+transcribes; el script compara.** No restes ni sumes nada a mano.
+
+**1. Los códigos de las líneas de Gesia, sin cifras:**
+
+```bash
+python "$SKILL/scripts/mostrar_estructura.py" --estructura "$DATOS/estructura.json"
+```
+
+Van sin importes a propósito: quien transcribe un escaneo sabiendo la cifra que espera tiende a
+leer esa, y la diferencia real se queda sin ver. **No consultes los saldos del expediente ni
+abras `estructura.json` o `cuentas.json` antes de transcribir.**
+
+**2. El balance y la cuenta de pérdidas y ganancias, a `$TRABAJO/cifras_ccaa.json`:**
+
+```json
+{"unidad": "euros",
+ "estados": [
+  {"estado": "Balance", "codigo": "Activo A)II.", "texto": "II. Inmovilizado material",
+   "pagina": 3, "importes": {"2025": 412300, "2024": 398750}},
+  {"estado": "PyG", "codigo": "PyG 4.", "texto": "4. Aprovisionamientos",
+   "pagina": 5, "importes": {"2025": -250100, "2024": -231900}},
+  {"estado": "Balance", "codigo": null, "texto": "<rótulo sin equivalente en Gesia>",
+   "pagina": 4, "importes": {"2025": 1500, "2024": 0}}
+ ],
+ "cuadros": []}
+```
+
+- **Todas las líneas con importe en alguna de las dos columnas, totales y subtotales
+  incluidos**, mirando la imagen de la página.
+- **`importes` tal como los imprime el PDF**: en su unidad, y en negativo si van entre
+  paréntesis o con signo menos. Las claves son los años que encabezan las columnas.
+- **`unidad`**: `centimos` si el PDF lleva céntimos, `euros` si no, `miles` si presenta en
+  miles de euros. El script descuenta el redondeo de esa unidad.
+- **`codigo`**: copiado de la lista del punto 1, tal cual. `null` si la línea no tiene
+  equivalente en Gesia. **Una lista de códigos** cuando la línea del PDF suma varias de Gesia:
+  pasa con unas cuentas del modelo PYME y un expediente con la estructura del normal, donde
+  «Otros acreedores» del PYME son cinco líneas del normal (`["Pasivo C)V.3.", …, "Pasivo
+  C)V.7."]`). Asigna por lo que el modelo del PDF pone en cada línea, no por lo que esperes que
+  cuadre.
+- **Una línea de Gesia, una línea transcrita.** Si una línea del PDF repite el importe de otra
+  porque la desglosa en una sola partida —«Capital» y debajo «Capital escriturado»—, transcribe
+  solo la que corresponde a la de Gesia. Ningún código puede ir en dos líneas.
+- **Las cabeceras de sección de la PyG** («operaciones continuadas», «operaciones
+  interrumpidas») no se transcriben: `mostrar_estructura.py` las marca, y en Gesia arrastran el
+  resultado total.
+- **Un «-» es un cero**: va como `0` si la otra columna tiene importe.
+- **`pagina`**: la del fichero PDF, como en el resto del skill.
+
+**3. Los cuadros de la memoria, en `cuadros` del mismo fichero:**
+
+```json
+{"nota": "5", "pagina": 12, "cuadro": "Inmovilizado material",
+ "concepto": "Amortización acumulada, saldo final", "anio": 2025, "importe": -86400,
+ "cuentas": ["281"]},
+{"nota": "5", "pagina": 12, "cuadro": "Inmovilizado material",
+ "concepto": "Coste, saldo inicial", "anio": 2024, "importe": 486300, "cuentas": ["21"]},
+{"nota": "9", "pagina": 16, "cuadro": "Existencias", "concepto": "Total",
+ "anio": 2025, "importe": 61200, "linea": "Activo B)II."}
+```
+
+- **Solo saldos iniciales y finales**, de los cuadros cuyas cifras tienen equivalente en el
+  expediente: inmovilizado intangible, material e inversiones inmobiliarias (coste,
+  amortización y deterioro), existencias, fondos propios, deudas, el resultado del que arranca
+  la conciliación con la base imponible y lo que sea una línea del balance. **Las altas, bajas
+  y traspasos no**: el expediente no los guarda por cuenta.
+- **`anio` es el año del cierre al que corresponde el saldo**: el saldo inicial de 2025 es el
+  cierre de 2024. El cuadro comparativo de la memoria da también el saldo inicial de 2024, que
+  es el cierre de 2023.
+- **`cuentas`**: los prefijos del plan contable que recogen la cifra (`["21"]`, `["281"]`,
+  `["211", "216"]`). **O `linea`**, con un código —o una lista— de la lista del punto 1, cuando
+  la cifra es la de una línea del balance o de la PyG. Una de las dos.
+- **Primero los totales de cada cuadro**: el coste y la amortización por grupo de cuentas, y
+  **el valor neto contra la línea del balance** (`linea`), que es donde aparece lo que el cuadro
+  deja fuera —un inmovilizado en curso que la nota no recoge—. El detalle por concepto
+  (propiedad industrial, mobiliario) solo si estás seguro de la cuenta: el plan de un cliente no
+  tiene por qué seguir el PGC, y entonces la diferencia es de la correspondencia, no de la
+  memoria. Medido: los totales de un intangible cuadraban y su detalle por la cuenta del PGC no.
+- **Si no sabes con seguridad qué cuentas recogen una cifra, no la incluyas.** La
+  correspondencia que pongas sale en el papel para que el auditor la revise: una dudosa es
+  una diferencia falsa.
+
+**4. El cuadre:**
+
+```bash
+python "$SKILL/scripts/cuadrar_ccaa.py" \
+    --estructura "$DATOS/estructura.json" --ejercicios "$DATOS/ejercicios.json" \
+    --cuentas "$DATOS/cuentas.json" --ajustes "$DATOS/ajustes.json" \
+    --cifras "$TRABAJO/cifras_ccaa.json" --ir-t "<IR_T de contexto_expediente>" \
+    --salida "$TRABAJO/cuadre.json"
+```
+
+| Salida | Qué hacer |
+|---|---|
+| `3` | **Corrige la transcripción** con lo que dice y repite. No ha escrito nada |
+| `2` | **El expediente no permite cuadrar** —el balance de Gesia descuadra, los estados no están recalculados o el saldo auditado lleva ajustes sin aprobar—. Díselo al auditor con el motivo, tal cual, y **sigue con el cuestionario**: `cuadre.json` lo recoge y el papel lo dirá |
+| `1` | Cuadre hecho, con avisos: van al auditor en la entrega, literales |
+| `0` | Cuadre hecho |
+
+**5. Relee cada diferencia en el PDF.** Para cada línea de «DIFERENCIAS» y de «SOLO DIFIERE EL
+SIGNO», vuelve a la imagen de la página citada y mira la cifra. Si la transcribiste mal,
+corrige `cifras_ccaa.json` y repite el punto 4. **Nunca cambies una cifra para que cuadre**: si
+el PDF imprime eso, la diferencia es real y se queda. Y repasa «NO PRESENTADAS»: si el PDF sí
+trae esa línea y te la saltaste, añádela.
+
+Una diferencia que «coincide con el saldo del cliente antes de ajustes» es un ajuste aprobado
+que las cuentas anuales no recogen; el mismo ajuste sale en cada subtotal y total que lo
+arrastra. Dos diferencias del mismo importe y signo contrario en un mismo epígrafe salen como
+«se compensa con…»: una partida presentada en otra línea que la de Gesia, con los totales
+cuadrados. **La importancia relativa no filtra nada**: las triviales se marcan y se quedan.
+
+Dilo en una línea —«Cuadre hecho: 46 cifras, 3 diferencias, 2 de ellas por un ajuste no
+recogido. Sigo con el cuestionario.»— y sigue. **El cuadre no cambia por sí solo ninguna
+respuesta del cuestionario**: el cuestionario mira si el desglose está; el cuadre, si la cifra
+coincide.
 
 ### Paso 6 — Responder, sección a sección
 
@@ -459,8 +637,15 @@ python "$SKILL/scripts/generar_papel.py" \
     --cliente "<razón social>" --cierre "<fecha de cierre>" \
     --xlsx "<el Excel que acaba de escribir el paso 7>" \
     --pdf "<el PDF confirmado en el paso 3, con su ruta en el equipo del auditor>" \
+    --cuadre "$TRABAJO/cuadre.json" \
     --salida "<expediente>/AsistenteIA/CuestionarioCuentasAnuales/revision_memoria_<CLIENTE>_<EJERCICIO>.docx"
 ```
+
+**`--cuadre` va siempre**, también si el cuadre salió con `2`: el papel dice entonces por qué
+no se pudo hacer. Con él, el papel lleva el apartado «Incorrecciones» detrás del resumen —las
+cifras que no cuadran, las líneas con saldo que el PDF no presenta y las que no tienen
+equivalente en Gesia— y un anexo con todas las comparadas. Sin él, dice que el cuadre no se
+hizo, con «ATENCIÓN».
 
 `--generado` es obligatorio y lo pones tú: **nada en este skill lee el reloj**. Un papel de
 trabajo tiene que poder regenerarse idéntico dentro de dos años.
@@ -517,13 +702,17 @@ mismo servidor** (paso 1) y el auditor decidió seguir, recuérdaselo al entrega
 que tiene que mirar si el apartado de uso de IA lista algo que este procedimiento no usó.
 
 Di la ruta completa de los dos ficheros —siempre
-`<expediente>\AsistenteIA\CuestionarioCuentasAnuales\`— y **cuántas preguntas
-quedaron en `2` y en `4`**, que es el trabajo que le queda al auditor. Recuérdale que:
+`<expediente>\AsistenteIA\CuestionarioCuentasAnuales\`—, **cuántas preguntas
+quedaron en `2` y en `4`** y **cuántas diferencias tiene el apartado «Incorrecciones»** (o por
+qué no se pudo cuadrar), que es el trabajo que le queda al auditor. Los avisos del cuadre, si
+los hubo, van literales. Recuérdale que:
 
 - el Excel se importa **desde Gesia**, y conviene revisarlo antes. El formato está
   comprobado contra el importador real (22/08/2026), así que si algo falla al importar es
   el contenido, no la estructura;
 - las respuestas son una propuesta, y la revisión y la firma son suyas;
+- las cifras del apartado «Incorrecciones» las ha transcrito la herramienta: cada diferencia se
+  comprueba en el PDF, y si es una incorrección lo decide él;
 - el apartado de uso de IA del papel deja la verificación, quién la hace, su efecto en la
   conclusión y la revisión en blanco para el equipo: mientras lo estén, el papel no es
   evidencia de auditoría.
@@ -560,10 +749,14 @@ Decirlo importa: callar una limitación es peor que tenerla, y la conversación 
 archivo del encargo. El papel de trabajo ya lo recoge, pero tenlo presente al explicarlo:
 
 - **No escribe en el expediente.** El MCP solo lee; el auditor importa el `.xlsx` a mano.
-- **No juzga si la memoria es correcta**, solo si el desglose **está**.
+- **No juzga si el texto de la memoria es correcto**: el cuestionario mira si el desglose
+  **está**, y el cuadre, si las cifras coinciden con el expediente.
+- **No dice si una diferencia es una incorrección.** La calcula y la describe; calificarla es
+  del auditor.
+- **No cuadra las altas, bajas y traspasos** de los cuadros de la memoria, ni los cuadros sin
+  equivalente en el expediente (plantilla, partes vinculadas, información no financiera).
 - **No contrasta las respuestas contra los saldos** del expediente. Una pregunta
   respondida «no aplica» sobre un epígrafe con saldo no se detecta hoy.
-- **No cuadra el balance ni la PyG** contra el PDF.
 - **No cubre los demás cuestionarios `CCC`** (continuidad, independencia, control interno).
 - **No verifica su propio resultado por el equipo.** Propone qué contrastar; la verificación,
   quién la hace y su efecto en la conclusión los escribe el equipo en el apartado de uso de IA.
@@ -577,6 +770,11 @@ archivo del encargo. El papel de trabajo ya lo recoge, pero tenlo presente al ex
 | El usuario no ha dicho qué PDF leer, o hay varias copias | se le pregunta, con la lista de copias (nombre, carpeta, tamaño, fecha); no se elige por él |
 | La razón social no sale en el texto extraído del PDF | se mira en la imagen de la portada y las cabeceras (suele ser un logotipo); solo si tampoco está ahí, se pregunta |
 | No sale ningún `CodigoGuia` para la referencia | **para**: el cuestionario no tiene contenido en el expediente |
+| `cuadrar_ccaa.py` sale con `3` | la transcripción tiene un error que el script nombra: se corrige y se repite |
+| `cuadrar_ccaa.py` sale con `2` (balance de Gesia descuadrado, estados sin recalcular, ajustes sin aprobar en el saldo) | se le dice al auditor con el motivo, se sigue con el cuestionario, y el papel dice por qué no hay cuadre |
+| El expediente no tiene el ejercicio de la columna comparativa | esa columna sale «sin dato», con un aviso; la del ejercicio se cuadra igual |
+| No hay `IR_T` en `contexto_expediente` | se cuadra sin la marca de trivialidad, con un aviso |
+| El saldo auditado no casa, cuenta a cuenta, con los asientos de ajuste | se cuadra contra el saldo auditado igualmente, con un aviso de que no se ha podido comprobar que recoja solo los aprobados |
 | `sellar_uso_ia` dice que no hay huecos | el papel ya estaba sellado o no es el que escribió el script: no lo repitas, dilo |
 | `sellar_uso_ia` dice que no tiene constancia de lo facilitado | o no se sirvió nada por el plugin, o el MCP se reinició a mitad: el papel lo dice y remite a `RegistroEmision.jsonl`; cuéntaselo al auditor tal cual |<!-- solo-cowork -->
 | La carpeta del expediente no está conectada a la sesión (Cowork) | `device_request_folder_access` sobre la carpeta que contiene el `.gs3`, y sobre la de `_tmp_cowork` si es otra, **antes del paso 3**; si no se concede, **para** y se dice |

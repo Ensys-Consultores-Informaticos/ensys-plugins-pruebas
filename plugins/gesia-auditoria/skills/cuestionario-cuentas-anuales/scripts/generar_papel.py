@@ -20,6 +20,11 @@ toca, porque lo lee el importador de Gesia y una hoja de mas podria romperlo. Co
 `--xlsx` el papel coteja ese Excel contra sus propias respuestas y dice el resultado
 entre sus comprobaciones; `--pdf` es el nombre del documento que leyo el modelo, que
 el MCP no ve y por eso se declara aqui.
+
+Con `--cuadre` (el cuadre.json de cuadrar_ccaa.py) lleva ademas el apartado
+«Incorrecciones» -las cifras de las cuentas anuales que no cuadran con el saldo auditado
+del expediente- y un anexo con todas las comparadas (papel_cuadre.py). Sin el, el papel
+dice que el cuadre no se hizo, con ATENCIÓN.
 """
 
 from __future__ import annotations
@@ -48,6 +53,8 @@ from lib_cuestionario import (
     valor_celda,
 )
 from lib_uso_ia import MARCA_DOCX, apartado_uso_ia
+import papel_cuadre
+from lib_cuadre import CUADRA, leer_json
 
 # Cuantas preguntas se detallan por seccion en la tabla larga. Con 137 preguntas
 # el documento ya son ~20 paginas; el tope evita que un cuestionario de 481
@@ -75,8 +82,10 @@ NUMERACION_PAGINAS = ("Las del fichero PDF, contando su primera página como la 
 PROPUESTA = (
     "Contrastar contra la memoria las respuestas «Sí» y «No», comprobando que el desglose "
     "figura, o falta, donde dicen el motivo y la evidencia citada, y una selección de las «No "
-    "aplica»; resolver las «Pendiente» con el conocimiento del encargo; y revisar el Excel de "
-    "importación antes de importarlo en Gesia. La respuesta de cada pregunta es del auditor."
+    "aplica»; resolver las «Pendiente» con el conocimiento del encargo; comprobar en el PDF cada "
+    "cifra del apartado «Incorrecciones» y, en los cuadros de la memoria, las cuentas de Gesia "
+    "con que se ha comparado; y revisar el Excel de importación antes de importarlo en Gesia. La "
+    "respuesta de cada pregunta, y si una diferencia es una incorrección, es del auditor."
 )
 
 DECLARACION = (
@@ -88,15 +97,33 @@ DECLARACION = (
 )
 
 LIMITACIONES = [
-    "Solo se ha revisado si el desglose figura en la memoria. No se juzga si su contenido "
-    "es correcto, ni si las cifras que contiene cuadran con la contabilidad.",
+    "En el cuestionario solo se ha revisado si el desglose figura en la memoria. No se juzga "
+    "si su contenido es correcto.",
     "No se han contrastado las respuestas contra los saldos del expediente. Una pregunta "
     "respondida «no aplica» sobre un epigrafe en el que el cliente tiene saldo no se "
     "detecta en esta version.",
-    "El balance y la cuenta de perdidas y ganancias no se han cuadrado contra el PDF.",
     "Las respuestas dependen de lo que el documento aportado permita leer. Un desglose "
     "presente pero redactado de forma que no se localice se responde 4 (Pendiente).",
 ]
+
+# Lo que limita el apartado «Incorrecciones», cuando el cuadre se ha hecho
+LIMITACIONES_CUADRE = [
+    "Las cifras de las cuentas anuales del apartado «Incorrecciones» las ha transcrito la "
+    "herramienta desde el PDF. Una cifra mal leída aparece como diferencia: cada una se comprueba "
+    "en la página citada antes de tratarla.",
+    "Las cifras se comparan con el saldo auditado del expediente: el del cliente con los ajustes y "
+    "reclasificaciones aprobados. Una diferencia que coincide con el saldo del cliente antes de "
+    "ajustes indica que las cuentas anuales no recogen esos ajustes.",
+    "En los cuadros de la memoria solo se cuadran los saldos inicial y final, en valor absoluto; "
+    "las altas, bajas y traspasos no, porque el expediente no los guarda por cuenta. Las cuentas "
+    "de Gesia con que se compara cada cifra las ha propuesto la herramienta y figuran en el anexo.",
+    "Solo se comparan los cuadros de la memoria cuyas cifras tienen equivalente en el expediente. "
+    "Los que no lo tienen (plantilla, operaciones con partes vinculadas, información no "
+    "financiera) no se cuadran.",
+]
+
+LIMITACION_SIN_CUADRE = ("El balance, la cuenta de pérdidas y ganancias y los cuadros de la memoria "
+                         "no se han cuadrado con el expediente en esta ejecución.")
 
 
 def parrafo(doc, texto: str, cursiva: bool = False, tam: int = 10):
@@ -255,11 +282,13 @@ def main() -> int:
     # contesto (prueba en Cowork, 20/10/2026).
     p.add_argument("--pdf", required=True,
                    help="el PDF de las cuentas anuales leido, tal como lo confirmo el usuario")
+    p.add_argument("--cuadre", help="el cuadre.json de cuadrar_ccaa.py: el apartado «Incorrecciones»")
     args = p.parse_args()
     if not args.pdf.strip():
         print("ERROR: --pdf vacío. El papel tiene que decir qué PDF de las cuentas anuales "
               "se ha leído.", file=sys.stderr)
         return 2
+    cuadre = leer_json(args.cuadre) if args.cuadre else None
 
     cuestionario = leer_cuestionario(args.cuestionario)
     crudo = json.loads(Path(args.respuestas).read_text(encoding="utf-8"))
@@ -285,6 +314,7 @@ def main() -> int:
         ("Preguntas", str(len(preguntas))),
         ("Cuentas anuales leídas", args.pdf.strip()),
         ("Páginas citadas", NUMERACION_PAGINAS),
+        ("Cuadre con el expediente", papel_cuadre.resumen_ficha(cuadre)),
         ("Generado el", args.generado),
         ("Uso de IA", MARCA_DOCX),
     ]:
@@ -310,6 +340,9 @@ def main() -> int:
         fila[0].text = str(codigo)
         fila[1].text = RESPUESTAS[codigo]
         fila[2].text = str(reparto.get(codigo, 0))
+
+    # Las cifras que no cuadran con el expediente (papel_cuadre.py)
+    papel_cuadre.apartado(doc, cuadre)
 
     # Lo que el auditor tiene que mirar primero.
     for codigo, titulo, entradilla in [
@@ -364,13 +397,30 @@ def main() -> int:
             parrafo(doc, f"({sobran} preguntas más de esta sección, en el .xlsx)", cursiva=True, tam=9)
 
     doc.add_heading("Alcance y limitaciones", level=1)
-    for texto in LIMITACIONES:
+    cuadrado = bool(cuadre) and cuadre.get("estado") == "realizado"
+    for texto in LIMITACIONES + (LIMITACIONES_CUADRE if cuadrado else [LIMITACION_SIN_CUADRE]):
         doc.add_paragraph(texto, style="List Bullet")
+
+    papel_cuadre.anexo(doc, cuadre)
 
     # ── Evidencia del uso de IA (lib_uso_ia, docs/evidencia-uso-ia.md) ────────
     # Las comprobaciones se calculan aqui, sobre lo que lleva el papel: no afirma lo que
     # otro script dijo, afirma lo que este ha visto
-    comprobado = comprobaciones(cuestionario, preguntas, lista, args.xlsx)
+    comprobado = (comprobaciones(cuestionario, preguntas, lista, args.xlsx)
+                  + papel_cuadre.comprobaciones(cuadre))
+    if cuadrado:
+        r = cuadre["resumen"]
+        cuadre_alcance = (" Cifras comparadas con el expediente: " + str(r["estados"]["comparadas"])
+                          + " del balance y la cuenta de pérdidas y ganancias ("
+                          + ", ".join(cuadre.get("anios_pdf", [])) + ") y "
+                          + str(r["cuadros"]["comparadas"]) + " de los cuadros de la memoria.")
+        cuadre_resultado = (" Apartado «Incorrecciones»: " + papel_cuadre.resumen_ficha(cuadre)
+                            + "; cifras que cuadran: " + str(r["estados"][CUADRA] + r["cuadros"][CUADRA])
+                            + ". Las cifras de las cuentas anuales las ha transcrito la herramienta desde el "
+                            "PDF, y las cuentas de Gesia con que se compara cada cuadro de la memoria "
+                            "las ha propuesto ella; la comparación la calcula un script.")
+    else:
+        cuadre_alcance, cuadre_resultado = "", ""
     reparto_txt = " · ".join(f"{c} {RESPUESTAS_LEGIBLES[c]}: {reparto.get(c, 0)}"
                              for c in sorted(RESPUESTAS))
     xlsx_txt = "«" + Path(args.xlsx).name + "»" if args.xlsx else "de este mismo cuestionario"
@@ -385,19 +435,22 @@ def main() -> int:
         descripcion=("Revisión del contenido de la memoria: para cada pregunta del cuestionario de "
                      "cuentas anuales del expediente, la herramienta lee las cuentas anuales del "
                      "cliente y propone si el desglose figura en la memoria (1 Sí, 2 No, 3 No "
-                     "aplica o 4 Pendiente), con el motivo y dónde lo ha visto."),
+                     "aplica o 4 Pendiente), con el motivo y dónde lo ha visto. Y compara las cifras "
+                     "del balance, la cuenta de pérdidas y ganancias y los cuadros de la memoria con "
+                     "el saldo auditado del expediente (apartado «Incorrecciones»)."),
         alcance=("Cuestionario " + cuestionario["guia"] + " del expediente: "
                  + str(len(preguntas)) + " preguntas en "
                  + str(sum(1 for s in secciones if s["preguntas"])) + " secciones"
                  + (" (contestadas ya en el expediente antes de esta ejecución: "
                     + str(contestadas) + ")" if contestadas else "")
-                 + ". Cuentas anuales " + pdf_txt + (", cierre " + cierre if cierre else "") + "."),
+                 + ". Cuentas anuales " + pdf_txt + (", cierre " + cierre if cierre else "") + "."
+                 + cuadre_alcance),
         resultado=("Este papel justifica las " + str(len(lista)) + " respuestas propuestas ("
                    + reparto_txt + "). Las respuestas, sus motivos y las referencias a la memoria "
                    "los ha redactado la herramienta; las preguntas son las del cuestionario del "
                    "expediente. Las mismas respuestas van en el Excel de importación " + xlsx_txt
                    + ", con el formato de exportación de Gesia, que el auditor revisa e importa "
-                     "desde Gesia: este procedimiento no escribe en el expediente."),
+                     "desde Gesia: este procedimiento no escribe en el expediente." + cuadre_resultado),
         comprobaciones=comprobado,
         propuesta=PROPUESTA,
         generado=args.generado,
@@ -417,6 +470,7 @@ def main() -> int:
     faltan = len(preguntas) - len(lista)
     if faltan:
         print(f"AVISO: {faltan} preguntas sin entrada en respuestas.json")
+    print("Cuadre con el expediente: " + papel_cuadre.resumen_ficha(cuadre))
     atencion = [c for c in comprobado if c.startswith("ATENCIÓN")]
     print(f"Uso de IA: {len(comprobado)} comprobaciones de la herramienta, "
           f"{len(atencion)} con ATENCIÓN" + (":" if atencion else "."))
