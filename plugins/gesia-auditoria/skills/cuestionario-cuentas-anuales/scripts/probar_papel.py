@@ -31,6 +31,7 @@ sys.path.insert(0, str(AQUI))
 from lib_cuestionario import salida_utf8                   # noqa: E402
 from lib_uso_ia import EFECTO, REVISION, TITULO, VERIFICACION, VERIFICADO  # noqa: E402
 from papel_cuadre import TITULO_ANEXO as ANEXO              # noqa: E402
+from generar_papel import TITULO_COMPARACION                # noqa: E402
 
 
 def _cuadre_bien(carpeta: Path) -> dict:
@@ -68,6 +69,19 @@ BUENAS = [
 
 PDF_PRUEBA = "C:\\Expediente\\Cuentas\\Cuentas anuales de prueba.pdf"
 
+# El mismo cuestionario, ya contestado en el expediente: para «rehacer y comparar». Frente a
+# BUENAS: la 2 coincide, la 3 es de fondo (el expediente 1, la propuesta 2), la 5 solo de
+# convencion (3 frente a 1), la 6 de fondo (2 frente a 4) y la 7 no tenia respuesta.
+CUESTIONARIO_PREVIO = [
+    _fila(1, 1, "", "ACTIVIDAD DE LA EMPRESA"),
+    _fila(2, 1, 1, "Se informa del domicilio y la forma legal", "1"),
+    _fila(3, 1, 2, "Se describe la actividad principal", "1"),
+    _fila(4, 2, "", "BASES DE PRESENTACION"),
+    _fila(5, 2, 1, "Se indica el marco normativo aplicado", "3"),
+    _fila(6, 2, 2, "Se explican las estimaciones significativas", "2"),
+    _fila(7, 2, 3, "Se informa de los cambios de criterio"),
+]
+
 
 def cuadre_de_prueba(carpeta: Path, transformar=None) -> Path:
     """El cuadre.json del expediente sintetico de probar_cuadre.py, hecho con cuadrar_ccaa.py.
@@ -87,12 +101,13 @@ def cuadre_de_prueba(carpeta: Path, transformar=None) -> Path:
 
 
 def _generar(carpeta: Path, respuestas: list, respuestas_xlsx: list | None = None,
-             con_xlsx: bool = True, pdf: str | None = PDF_PRUEBA, cuadre: Path | str | None = "auto") -> tuple:
+             con_xlsx: bool = True, pdf: str | None = PDF_PRUEBA, cuadre: Path | str | None = "auto",
+             cuestionario: list | None = None, comparar: bool = False) -> tuple:
     """Escribe el Excel y el papel. Devuelve (salidas de los procesos, ruta xlsx, ruta docx).
     Con cuadre="auto", el del expediente sintetico; con None, sin --cuadre."""
     if cuadre == "auto":
         cuadre = cuadre_de_prueba(carpeta / "cuadre")
-    (carpeta / "cuestionario.json").write_text(json.dumps(CUESTIONARIO), encoding="utf-8")
+    (carpeta / "cuestionario.json").write_text(json.dumps(cuestionario or CUESTIONARIO), encoding="utf-8")
     (carpeta / "respuestas.json").write_text(json.dumps({"respuestas": respuestas}), encoding="utf-8")
     (carpeta / "resp_xlsx.json").write_text(
         json.dumps({"respuestas": respuestas_xlsx or respuestas}), encoding="utf-8")
@@ -113,8 +128,17 @@ def _generar(carpeta: Path, respuestas: list, respuestas_xlsx: list | None = Non
         orden += ["--xlsx", str(xlsx)]
     if cuadre is not None:
         orden += ["--cuadre", str(cuadre)]
+    if comparar:
+        orden += ["--comparar"]
     b = subprocess.run(orden, capture_output=True, text=True, encoding="utf-8", env=entorno)
     return (a, b), xlsx, docx_
+
+
+def _script(nombre: str, *args) -> subprocess.CompletedProcess:
+    """Un script del skill como lo lanza el modelo: `python -I`, desde otra carpeta."""
+    return subprocess.run([sys.executable, "-I", str(AQUI / nombre), *map(str, args)],
+                          capture_output=True, text=True, encoding="utf-8", cwd=tempfile.gettempdir(),
+                          env={**os.environ, "PYTHONIOENCODING": "utf-8"})
 
 
 def encabezados(ruta) -> list:
@@ -317,6 +341,50 @@ def casos(tmp: Path):
     (_, _), _, papel_toc = _generar(toc, BUENAS, cuadre=cuadre_de_prueba(toc / "cuadre", _tocado))
     yield ("una diferencia que no es la resta de sus cifras sale con ATENCIÓN",
            lambda: "ATENCIÓN: hay diferencias del cuadre que no son la resta" in texto_tablas(papel_toc))
+
+    # «Rehacer y comparar» (registro del 03/12/2026)
+    yield ("sin --comparar, el papel no lleva la comparacion",
+           lambda: TITULO_COMPARACION not in encabezados(papel))
+    cmp_ = tmp / "comparar"
+    cmp_.mkdir()
+    (_, cb), _, papel_cmp = _generar(cmp_, BUENAS, cuestionario=CUESTIONARIO_PREVIO, comparar=True)
+    yield ("con --comparar, la seccion va antes del detalle por secciones",
+           lambda: encabezados(papel_cmp).index(TITULO_COMPARACION)
+           < encabezados(papel_cmp).index("Detalle por secciones"))
+    yield ("y cuenta bien: 4 con respuesta, 1 igual, 2 de fondo, 1 solo de convencion",
+           lambda: "Preguntas con respuesta en el expediente: 4. Comparadas con una propuesta: 4. "
+                   "Misma respuesta: 1. Mismo fondo, haya hallazgo o no: 2. Discrepancias de fondo: 2. "
+                   "Solo «Sí» frente a «No aplica»: 1." in texto_parrafos(papel_cmp))
+    yield ("cada discrepancia de fondo dice que las separa, sin decidir cual vale",
+           lambda: "la propuesta marca que el desglose falta y el expediente no" in texto_tablas(papel_cmp)
+           and "la propuesta la deja pendiente" in texto_tablas(papel_cmp))
+    yield ("las de convencion van aparte, por su punto",
+           lambda: "Solo «Sí» frente a «No aplica» (1), sin diferencia de fondo: puntos 2.1."
+           in texto_parrafos(papel_cmp))
+    yield ("el uso de IA lo cuenta entre sus comprobaciones, y el script en pantalla",
+           lambda: "La comparación con el expediente cubre las 4 preguntas" in texto_tablas(papel_cmp)
+           and "2 discrepancias de fondo" in cb.stdout)
+    cal = _script("probar_calibracion.py", "--cuestionario", cmp_ / "cuestionario.json",
+                  "--respuestas", cmp_ / "respuestas.json")
+    yield ("probar_calibracion.py usa la misma comparacion y da las mismas cuentas",
+           lambda: cal.returncode == 0 and "Eje hallazgo/no hallazgo: 2" in cal.stdout
+           and "2 desacuerdos de fondo" in cal.stdout)
+
+    # mostrar_seccion.py: a ciegas, y las preguntas que faltan
+    con_marca = _script("mostrar_seccion.py", "--cuestionario", cmp_ / "cuestionario.json", "--punto", 2)
+    ciega = _script("mostrar_seccion.py", "--cuestionario", cmp_ / "cuestionario.json", "--punto", 2,
+                    "--sin-respuestas")
+    yield ("mostrar_seccion.py enseña la respuesta previa, salvo con --sin-respuestas",
+           lambda: "[ya respondida: 3]" in con_marca.stdout and "ya respondida" not in ciega.stdout
+           and "[orden 6]" in ciega.stdout)
+    (cmp_ / "incompletas.json").write_text(json.dumps({"respuestas": BUENAS[:-1]}), encoding="utf-8")
+    falta = _script("mostrar_seccion.py", "--cuestionario", cmp_ / "cuestionario.json",
+                    "--faltan", cmp_ / "incompletas.json")
+    todas = _script("mostrar_seccion.py", "--cuestionario", cmp_ / "cuestionario.json",
+                    "--faltan", cmp_ / "respuestas.json")
+    yield ("--faltan dice la pregunta sin respuesta y sale con 1; con todas, sale con 0",
+           lambda: falta.returncode == 1 and "[orden 7] 2.3" in falta.stdout
+           and todas.returncode == 0 and "Las 5 preguntas tienen respuesta" in todas.stdout)
 
     yield ("lib_uso_ia.py es identico en todos los skills que lo llevan", copias_iguales)
 

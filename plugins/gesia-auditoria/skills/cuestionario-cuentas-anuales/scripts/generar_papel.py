@@ -45,7 +45,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lib_cuestionario import (
     COLUMNAS,
     RESPUESTAS,
+    comparar_respuestas,
     entero_o_none,
+    lectura_discrepancia,
     es_cabecera,
     leer_cuestionario,
     partir_en_secciones,
@@ -183,6 +185,51 @@ def cotejar_xlsx(ruta: str, filas: list, codigos: dict) -> list:
     return difs
 
 
+TITULO_COMPARACION = "Comparación con las respuestas que ya tenía el expediente"
+
+ENTRADILLA_COMPARACION = (
+    "El cuestionario ya estaba contestado en el expediente y se ha rehecho sin mirar esas "
+    "respuestas. Aquí se dice en qué se separan las dos; cuál vale lo decide el auditor. «Sí» y "
+    "«No aplica» significan lo mismo para el trabajo —la pregunta no arroja hallazgo—, así que "
+    "esas diferencias se cuentan aparte."
+)
+
+
+def seccion_comparacion(doc, filas: list, lista: list) -> dict:
+    """La seccion del papel cuando el auditor elige «rehacer y comparar». Devuelve la
+    comparacion, para las comprobaciones del bloque de uso de IA."""
+    c = comparar_respuestas(filas, {str(r.get("orden")): r for r in lista})
+    doc.add_heading(TITULO_COMPARACION, level=1)
+    parrafo(doc, ENTRADILLA_COMPARACION, cursiva=True, tam=9)
+    if not c["con_previa"]:
+        parrafo(doc, "El expediente no tenía ninguna pregunta contestada: no hay con qué comparar.")
+        return c
+    parrafo(doc, f"Preguntas con respuesta en el expediente: {c['con_previa']}. Comparadas con una "
+                 f"propuesta: {c['comparadas']}. Misma respuesta: {c['iguales']}. Mismo fondo, haya "
+                 f"hallazgo o no: {c['mismo_fondo']}. Discrepancias de fondo: {len(c['fondo'])}. Solo "
+                 f"«Sí» frente a «No aplica»: {len(c['convencion'])}.")
+    if c["fondo"]:
+        tabla = doc.add_table(rows=1, cols=6)
+        tabla.style = "Light Grid Accent 1"
+        for i, texto in enumerate(("#", "Pregunta", "Expediente", "Propuesta", "Qué las separa",
+                                   "Motivo de la propuesta")):
+            tabla.rows[0].cells[i].text = texto
+        for d in c["fondo"]:
+            f = d["fila"]
+            celdas = tabla.add_row().cells
+            celdas[0].text = f"{f['Punto']}.{f['DesglosePunto']}"
+            celdas[1].text = " ".join(str(f["Descripcion"]).split())
+            celdas[2].text = f"{d['previa']} {RESPUESTAS_LEGIBLES[d['previa']]}"
+            celdas[3].text = f"{d['propuesta']} {RESPUESTAS_LEGIBLES[d['propuesta']]}"
+            celdas[4].text = lectura_discrepancia(d["previa"], d["propuesta"])
+            celdas[5].text = d["motivo"]
+    if c["convencion"]:
+        parrafo(doc, f"Solo «Sí» frente a «No aplica» ({len(c['convencion'])}), sin diferencia de fondo: "
+                     "puntos " + ", ".join(f"{d['fila']['Punto']}.{d['fila']['DesglosePunto']}"
+                                           for d in c["convencion"]) + ".", tam=9)
+    return c
+
+
 def comprobaciones(cuestionario: dict, preguntas: list, lista: list, xlsx: str | None) -> list:
     """Lo que la herramienta comprueba sobre lo que lleva este papel. Cada frase es verdad
     calculada aqui mismo; si algo falla, lo dice con ATENCIÓN. Van en el resultado del bloque
@@ -283,6 +330,11 @@ def main() -> int:
     p.add_argument("--pdf", required=True,
                    help="el PDF de las cuentas anuales leido, tal como lo confirmo el usuario")
     p.add_argument("--cuadre", help="el cuadre.json de cuadrar_ccaa.py: el apartado «Incorrecciones»")
+    # Cuando el cuestionario ya estaba contestado y el auditor elige «rehacer y comparar»: la
+    # seccion la escribe el script, para que el papel no se retoque a mano antes de sellarlo
+    # (registro del 03/12/2026, donde se metio con python-docx entre generar y sellar).
+    p.add_argument("--comparar", action="store_true",
+                   help="comparar con las respuestas que ya tenia el cuestionario exportado")
     args = p.parse_args()
     if not args.pdf.strip():
         print("ERROR: --pdf vacío. El papel tiene que decir qué PDF de las cuentas anuales "
@@ -371,6 +423,8 @@ def main() -> int:
             if r.get("evidencia"):
                 parrafo(doc, f"Evidencia: {r['evidencia']}", tam=9)
 
+    comparacion = seccion_comparacion(doc, filas, lista) if args.comparar else None
+
     # Detalle completo.
     doc.add_heading("Detalle por secciones", level=1)
     for seccion in secciones:
@@ -408,6 +462,14 @@ def main() -> int:
     # otro script dijo, afirma lo que este ha visto
     comprobado = (comprobaciones(cuestionario, preguntas, lista, args.xlsx)
                   + papel_cuadre.comprobaciones(cuadre))
+    if comparacion is not None:
+        comprobado.append(
+            ("La comparación con el expediente cubre las " + str(comparacion["comparadas"])
+             + " preguntas que tenían respuesta en él y propuesta en este papel: "
+             + str(len(comparacion["fondo"])) + " discrepancias de fondo y "
+             + str(len(comparacion["convencion"])) + " solo entre «Sí» y «No aplica».")
+            if comparacion["con_previa"] else
+            "Se pidió comparar con el expediente, pero no tenía ninguna pregunta contestada.")
     if cuadrado:
         r = cuadre["resumen"]
         cuadre_alcance = (" Cifras comparadas con el expediente: " + str(r["estados"]["comparadas"])
@@ -450,7 +512,9 @@ def main() -> int:
                    "los ha redactado la herramienta; las preguntas son las del cuestionario del "
                    "expediente. Las mismas respuestas van en el Excel de importación " + xlsx_txt
                    + ", con el formato de exportación de Gesia, que el auditor revisa e importa "
-                     "desde Gesia: este procedimiento no escribe en el expediente." + cuadre_resultado),
+                     "desde Gesia: este procedimiento no escribe en el expediente." + cuadre_resultado
+                   + (" El papel compara además las respuestas propuestas con las que ya tenía el "
+                      "expediente, sin decidir cuál vale." if comparacion is not None else "")),
         comprobaciones=comprobado,
         propuesta=PROPUESTA,
         generado=args.generado,
@@ -471,6 +535,10 @@ def main() -> int:
     if faltan:
         print(f"AVISO: {faltan} preguntas sin entrada en respuestas.json")
     print("Cuadre con el expediente: " + papel_cuadre.resumen_ficha(cuadre))
+    if comparacion is not None:
+        print(f"Comparación con el expediente: {comparacion['comparadas']} comparadas, "
+              f"{len(comparacion['fondo'])} discrepancias de fondo, "
+              f"{len(comparacion['convencion'])} solo «Sí» / «No aplica».")
     atencion = [c for c in comprobado if c.startswith("ATENCIÓN")]
     print(f"Uso de IA: {len(comprobado)} comprobaciones de la herramienta, "
           f"{len(atencion)} con ATENCIÓN" + (":" if atencion else "."))

@@ -366,7 +366,16 @@ python "$SKILL/scripts/verificar_contrato.py" \
 
 Salida `2` → **para**. No se genera nada. Salida `1` son avisos: léelos, sobre todo el
 **C12**, que dice si el cuestionario ya tenía respuestas. Si las tenía, **pregunta al
-usuario** si se rellenan solo los huecos o se rehace entero, antes de seguir.
+usuario, antes de seguir, cuál de las tres quiere**:
+
+| Salida | Cómo se contesta | Papel |
+|---|---|---|
+| **Rellenar los huecos** | solo las preguntas sin respuesta; las demás conservan la del expediente | como siempre |
+| **Rehacer** | todas, **sin mirar las que había**: `mostrar_seccion.py --sin-respuestas` | como siempre |
+| **Rehacer y comparar** | igual que rehacer | con `--comparar` en el paso 8: una sección que dice en qué se separan las dos |
+
+Con «rehacer», que la revisión sea a ciegas no es un detalle: si la respuesta previa está a la
+vista, la propuesta se arrima a ella y la comparación deja de medir nada.
 
 ### Paso 5 bis — Transcribir las cifras y cuadrarlas con el expediente
 
@@ -496,6 +505,9 @@ Recorre las secciones de una en una. Para cada una:
 python "$SKILL/scripts/mostrar_seccion.py" --cuestionario "$DATOS/cuestionario.json" --punto 3
 ```
 
+**Si el auditor eligió rehacer** (paso 5), añade `--sin-respuestas` en **todas** las secciones,
+desde la primera: sin él, cada pregunta sale con `[ya respondida: N]`.
+
 Con las preguntas de esa sección y la memoria delante, decide para cada pregunta:
 
 | Código | Cuándo |
@@ -592,6 +604,16 @@ auditor sepa que avanza: en el registro del 21/10/2026 el entorno avisó cuatro 
 usuario no tenía noticias, y la conversación acabó resumida a mitad. Con el avance en disco y
 dicho en el chat, tras un resumen se sigue desde el último bloque.
 
+**Al acabar la última sección, comprueba que no falta ninguna:**
+
+```bash
+python "$SKILL/scripts/mostrar_seccion.py" --cuestionario "$DATOS/cuestionario.json" \
+    --faltan "$TRABAJO/respuestas.json"
+```
+
+Sale con `1` y la lista si queda alguna pregunta sin respuesta válida: contéstala y repite. Es más
+fácil dejarse una escribiendo sección a sección que verlo en un JSON de ciento y pico entradas.
+
 ### Paso 7 — Generar el Excel
 
 **Si los ficheros ya existen, una sola pregunta, antes de generar el Excel.** Mira si en
@@ -640,6 +662,14 @@ python "$SKILL/scripts/generar_papel.py" \
     --cuadre "$TRABAJO/cuadre.json" \
     --salida "<expediente>/AsistenteIA/CuestionarioCuentasAnuales/revision_memoria_<CLIENTE>_<EJERCICIO>.docx"
 ```
+
+**Si el auditor eligió «rehacer y comparar»** (paso 5), añade `--comparar`. El papel lleva
+entonces la sección «Comparación con las respuestas que ya tenía el expediente»: cuántas
+coinciden, las discrepancias de fondo una a una —qué decía el expediente, qué dice la propuesta y
+qué las separa— y aparte las que solo cambian entre «Sí» y «No aplica». Sale del
+`cuestionario.json` exportado, que conserva las respuestas previas. **No la escribas tú en el
+Word**: un papel retocado después de generarlo y antes de sellarlo ya no es el que comprobó el
+script.
 
 **`--cuadre` va siempre**, también si el cuadre salió con `2`: el papel dice entonces por qué
 no se pudo hacer. Con él, el papel lleva el apartado «Incorrecciones» detrás del resumen —las
@@ -778,4 +808,5 @@ archivo del encargo. El papel de trabajo ya lo recoge, pero tenlo presente al ex
 | `sellar_uso_ia` dice que no hay huecos | el papel ya estaba sellado o no es el que escribió el script: no lo repitas, dilo |
 | `sellar_uso_ia` dice que no tiene constancia de lo facilitado | o no se sirvió nada por el plugin, o el MCP se reinició a mitad: el papel lo dice y remite a `RegistroEmision.jsonl`; cuéntaselo al auditor tal cual |<!-- solo-cowork -->
 | La carpeta del expediente no está conectada a la sesión (Cowork) | `device_request_folder_access` sobre la carpeta que contiene el `.gs3`, y sobre la de `_tmp_cowork` si es otra, **antes del paso 3**; si no se concede, **para** y se dice |
-| `device_stage_files` falla por permisos (Cowork) | `device_request_folder_access` sobre la raíz conectada y un reintento; si vuelve a fallar, **para** y se dice |<!-- /solo-cowork -->
+| `device_stage_files` falla por permisos (Cowork) | `device_request_folder_access` sobre la raíz conectada y un reintento; si vuelve a fallar, **para** y se dice |
+| El equipo del auditor se desconecta después de contestar (Cowork: «disconnected before responding», «not connected to the bridge») | se generan el Excel y el papel en el sandbox, se le envían con `SendUserFile` y se le dice que **faltan la copia al expediente, el sello y la limpieza**. Al reconectar, se hacen esos tres pasos sobre los mismos ficheros, sin regenerarlos |<!-- /solo-cowork -->

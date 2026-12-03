@@ -236,3 +236,55 @@ def valor_celda(columna: str, bruto) -> object:
         return str(bruto)
     # AUTO
     return int(texto) if texto.lstrip("-").isdigit() else str(bruto)
+
+
+# ── Comparacion con las respuestas que ya tenia el expediente ─────────────────
+# La usan probar_calibracion.py (medir el skill) y generar_papel.py --comparar (la
+# seccion del papel cuando el auditor elige «rehacer y comparar», registro del
+# 03/12/2026). Una sola implementacion, para que el papel y la medida no cuenten distinto.
+
+# `1` y `3` colapsan: los dos dicen que la pregunta no arroja hallazgo. Cual de los dos se
+# pone es convencion de quien contesta, no criterio, y no se deduce de la memoria.
+EJE = {1: "sin hallazgo", 2: "hallazgo", 3: "sin hallazgo", 4: "pendiente"}
+
+
+def comparar_respuestas(filas: list, propuestas: dict) -> dict:
+    """Las respuestas propuestas frente a las que ya tenia el cuestionario exportado.
+
+    `filas` son las del cuestionario tal como salio del expediente, con su `Respuesta`;
+    `propuestas` es {orden: {"respuesta", "motivo", ...}}. Solo se comparan las preguntas que
+    tenian respuesta. Devuelve los recuentos, la matriz (previa, propuesta) y los casos: los de
+    `fondo` discrepan en si hay hallazgo; los de `convencion` solo entre «Si» y «No aplica».
+    """
+    preguntas = [f for f in filas if not es_cabecera(f)]
+    previas = {str(f["CodigoOrden"]): f for f in preguntas
+               if entero_o_none(f.get("Respuesta")) in RESPUESTAS}
+    matriz: dict = {}
+    fondo, convencion = [], []
+    for orden, fila in sorted(previas.items(), key=lambda x: orden_de(x[1])):
+        propuesta = propuestas.get(orden)
+        if propuesta is None or entero_o_none(propuesta.get("respuesta")) not in RESPUESTAS:
+            continue
+        previa, nueva = entero_o_none(fila["Respuesta"]), entero_o_none(propuesta["respuesta"])
+        matriz[(previa, nueva)] = matriz.get((previa, nueva), 0) + 1
+        if previa == nueva:
+            continue
+        caso = {"orden": orden, "fila": fila, "previa": previa, "propuesta": nueva,
+                "motivo": str(propuesta.get("motivo") or "")}
+        (convencion if EJE[previa] == EJE[nueva] else fondo).append(caso)
+    comparadas = sum(matriz.values())
+    return {"preguntas": len(preguntas), "con_previa": len(previas), "comparadas": comparadas,
+            "iguales": sum(n for (a, b), n in matriz.items() if a == b),
+            "mismo_fondo": comparadas - len(fondo), "matriz": matriz,
+            "fondo": fondo, "convencion": convencion}
+
+
+def lectura_discrepancia(previa: int, propuesta: int) -> str:
+    """Que separa las dos respuestas, dicho sin decidir cual vale."""
+    if previa == 4:
+        return "el expediente la tenía pendiente"
+    if propuesta == 4:
+        return "la propuesta la deja pendiente"
+    if previa == 2:
+        return "el expediente marca que el desglose falta y la propuesta no"
+    return "la propuesta marca que el desglose falta y el expediente no"
