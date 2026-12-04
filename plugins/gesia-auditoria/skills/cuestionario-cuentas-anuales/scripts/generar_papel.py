@@ -9,7 +9,7 @@ criterio no consta es indefendible en una inspeccion.
         --respuestas trabajo/respuestas.json --generado 2026-08-23 \
         --cliente "RAZON SOCIAL, S.A." --cierre "31/12/25" \
         --xlsx "AG20-01_CLIENTE_2025.xlsx" --pdf "Cuentas anuales 2025.pdf" \
-        --salida papel.docx
+        --lectura-pdf imagen --salida papel.docx
 
 `--generado` es obligatorio a proposito: nada en este proyecto lee el reloj. Un
 papel de trabajo tiene que poder regenerarse identico dentro de dos años.
@@ -36,6 +36,8 @@ from pathlib import Path
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from docx.shared import Pt
 
 # Los modulos hermanos se buscan junto a este fichero: con `python -I` la carpeta
@@ -45,6 +47,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lib_cuestionario import (
     COLUMNAS,
     RESPUESTAS,
+    RespuestasInvalidas,
+    cargar_respuestas,
     comparar_respuestas,
     entero_o_none,
     lectura_discrepancia,
@@ -56,7 +60,14 @@ from lib_cuestionario import (
 )
 from lib_uso_ia import MARCA_DOCX, apartado_uso_ia
 import papel_cuadre
+from papel_cuadre import AVISO_CUADRE
 from lib_cuadre import CUADRA, leer_json
+
+# La letra de TODAS las tablas del papel, en puntos: ficha, resumen, detalle por secciones,
+# comparacion, incorrecciones, anexo y uso de IA. Con la del estilo, las de seis a ocho columnas
+# no se leian bien y desbordaban (revision del 04/12/2026). Se aplica al final, sobre el
+# documento entero, para que ninguna tabla nueva se quede fuera.
+TAM_TABLAS = 8
 
 # Cuantas preguntas se detallan por seccion en la tabla larga. Con 137 preguntas
 # el documento ya son ~20 paginas; el tope evita que un cuestionario de 481
@@ -79,6 +90,18 @@ RESPUESTAS_LEGIBLES = {1: "Sí", 2: "No", 3: "No aplica", 4: "Pendiente"}
 # que el modelo ve siempre, tambien en un escaneo sin texto (prueba en Cowork, 20/10/2026).
 NUMERACION_PAGINAS = ("Las del fichero PDF, contando su primera página como la 1; no la "
                       "numeración impresa en las cuentas")
+
+# Como se leyo el PDF, que lo dice quien llama. El caso normal es el escaneo firmado, que
+# solo se lee como imagen; pero hay cuentas que llegan como exportacion de Word, con texto
+# extraible, y alguna bilingüe a dos columnas, donde se lee la del idioma del cuestionario.
+# Son tres lecturas distintas y el revisor tiene que saber cual se hizo para saber que mirar
+# (registro del 04/12/2026). Frases fijas: el modelo elige el metodo, no lo redacta.
+LECTURA_PDF = {
+    "imagen": "Como imagen, página a página",
+    "texto": "Por su texto extraíble, que el PDF tiene",
+    "columna": ("Por su texto extraíble: el PDF va a dos columnas en dos idiomas, y se ha leído la "
+                "del idioma del cuestionario, con las tablas a ancho completo"),
+}
 
 # Lo que el equipo deberia contrastar. Describe, no dictamina: el alcance es suyo.
 PROPUESTA = (
@@ -126,6 +149,31 @@ LIMITACIONES_CUADRE = [
 
 LIMITACION_SIN_CUADRE = ("El balance, la cuenta de pérdidas y ganancias y los cuadros de la memoria "
                          "no se han cuadrado con el expediente en esta ejecución.")
+
+
+def letra_tablas(doc, tam: int) -> None:
+    """Todas las tablas del documento a `tam` puntos: cada texto y, en cada parrafo, la marca de
+    parrafo, que es lo que hereda lo que el equipo escriba despues en una celda vacia (las de
+    verificacion y revision del bloque de uso de IA). El sello del MCP rellena sus huecos dentro
+    del mismo texto, asi que tambien conserva el tamaño."""
+    medio_punto = str(int(tam * 2))
+    for t in doc.tables:
+        for fila in t.rows:
+            for celda in fila.cells:
+                for p in celda.paragraphs:
+                    for r in p.runs:
+                        r.font.size = Pt(tam)
+                    ppr = p._p.get_or_add_pPr()
+                    rpr = ppr.find(qn("w:rPr"))
+                    if rpr is None:
+                        rpr = OxmlElement("w:rPr")
+                        ppr.append(rpr)
+                    for etiqueta in ("w:sz", "w:szCs"):
+                        e = rpr.find(qn(etiqueta))
+                        if e is None:
+                            e = OxmlElement(etiqueta)
+                            rpr.append(e)
+                        e.set(qn("w:val"), medio_punto)
 
 
 def parrafo(doc, texto: str, cursiva: bool = False, tam: int = 10):
@@ -268,6 +316,13 @@ def comprobaciones(cuestionario: dict, preguntas: list, lista: list, xlsx: str |
     else:
         salida.append("ATENCIÓN: hay respuestas que no usan los códigos 1 a 4 de Gesia: "
                       + str(len(fuera)) + " (órdenes " + _citar(fuera) + ").")
+    en_bloque = [r for r in lista if r.get("seccion_entera")]
+    if en_bloque:
+        puntos = sorted({str(r["seccion_entera"]) for r in en_bloque},
+                        key=lambda x: int(x) if x.isdigit() else 0)
+        salida.append(str(len(en_bloque)) + " preguntas se han contestado «No aplica» por sección "
+                      "entera, con un motivo común para cada una (puntos " + _citar(puntos) + "): en el "
+                      "detalle, su motivo empieza por «Toda la sección».")
 
     def falta(campo, codigo):
         return [punto(por_orden_preg[str(r["orden"])]) for r in lista
@@ -329,6 +384,8 @@ def main() -> int:
     # contesto (prueba en Cowork, 20/10/2026).
     p.add_argument("--pdf", required=True,
                    help="el PDF de las cuentas anuales leido, tal como lo confirmo el usuario")
+    p.add_argument("--lectura-pdf", required=True, choices=sorted(LECTURA_PDF),
+                   help="como se leyo el PDF: imagen (escaneo), texto, o columna (bilingüe)")
     p.add_argument("--cuadre", help="el cuadre.json de cuadrar_ccaa.py: el apartado «Incorrecciones»")
     # Cuando el cuestionario ya estaba contestado y el auditor elige «rehacer y comparar»: la
     # seccion la escribe el script, para que el papel no se retoque a mano antes de sellarlo
@@ -343,8 +400,13 @@ def main() -> int:
     cuadre = leer_json(args.cuadre) if args.cuadre else None
 
     cuestionario = leer_cuestionario(args.cuestionario)
-    crudo = json.loads(Path(args.respuestas).read_text(encoding="utf-8"))
-    lista = crudo["respuestas"] if isinstance(crudo, dict) else crudo
+    try:
+        lista = cargar_respuestas(args.respuestas, cuestionario)
+    except RespuestasInvalidas as e:
+        print("ERROR en respuestas.json:", file=sys.stderr)
+        for err in e.errores:
+            print("  - " + err, file=sys.stderr)
+        return 2
     por_orden = {str(r["orden"]): r for r in lista}
 
     cliente, cierre = args.cliente.strip(), args.cierre.strip()
@@ -365,6 +427,7 @@ def main() -> int:
         ("Cuestionario", cuestionario["guia"]),
         ("Preguntas", str(len(preguntas))),
         ("Cuentas anuales leídas", args.pdf.strip()),
+        ("Cómo se ha leído el PDF", LECTURA_PDF[args.lectura_pdf]),
         ("Páginas citadas", NUMERACION_PAGINAS),
         ("Cuadre con el expediente", papel_cuadre.resumen_ficha(cuadre)),
         ("Generado el", args.generado),
@@ -445,6 +508,8 @@ def main() -> int:
             celdas[1].text = " ".join(str(fila["Descripcion"]).split())
             celdas[2].text = f"{codigo} {RESPUESTAS[codigo]}" if codigo in RESPUESTAS else "—"
             justificacion = " ".join(x for x in (r.get("motivo"), r.get("evidencia")) if x)
+            if r.get("seccion_entera"):
+                justificacion = "Toda la sección: " + justificacion
             celdas[3].text = justificacion
         sobran = len(seccion["preguntas"]) - MAX_POR_SECCION
         if sobran > 0:
@@ -505,7 +570,9 @@ def main() -> int:
                  + str(sum(1 for s in secciones if s["preguntas"])) + " secciones"
                  + (" (contestadas ya en el expediente antes de esta ejecución: "
                     + str(contestadas) + ")" if contestadas else "")
-                 + ". Cuentas anuales " + pdf_txt + (", cierre " + cierre if cierre else "") + "."
+                 + ". Cuentas anuales " + pdf_txt + (", cierre " + cierre if cierre else "")
+                 + ", leídas " + LECTURA_PDF[args.lectura_pdf][0].lower()
+                 + LECTURA_PDF[args.lectura_pdf][1:] + "."
                  + cuadre_alcance),
         resultado=("Este papel justifica las " + str(len(lista)) + " respuestas propuestas ("
                    + reparto_txt + "). Las respuestas, sus motivos y las referencias a la memoria "
@@ -524,6 +591,7 @@ def main() -> int:
             "seudonimizar)"],
     )
 
+    letra_tablas(doc, TAM_TABLAS)
     salida = Path(args.salida)
     salida.parent.mkdir(parents=True, exist_ok=True)
     doc.save(salida)
@@ -540,10 +608,16 @@ def main() -> int:
               f"{len(comparacion['fondo'])} discrepancias de fondo, "
               f"{len(comparacion['convencion'])} solo «Sí» / «No aplica».")
     atencion = [c for c in comprobado if c.startswith("ATENCIÓN")]
+    avisos = [c for c in comprobado if c.startswith(AVISO_CUADRE)]
     print(f"Uso de IA: {len(comprobado)} comprobaciones de la herramienta, "
-          f"{len(atencion)} con ATENCIÓN" + (":" if atencion else "."))
+          f"{len(atencion)} con ATENCIÓN" + (" (hay que corregir el papel y volver a generarlo):"
+                                              if atencion else "."))
     for c in atencion:
         print("  " + c)
+    if avisos:
+        print(f"{len(avisos)} avisos del expediente (no se arreglan regenerando: se trasladan al auditor):")
+        for c in avisos:
+            print("  " + c)
     return 0
 
 

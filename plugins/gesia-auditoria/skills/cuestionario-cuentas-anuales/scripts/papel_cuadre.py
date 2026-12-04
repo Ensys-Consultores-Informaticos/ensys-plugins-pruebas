@@ -37,9 +37,12 @@ ENTRADILLA = (
 
 RESULTADO = {CUADRA: "Cuadra", DIFERENCIA: "Difiere", SIGNO: "Solo el signo", SIN_DATO: "Sin dato"}
 
-# Letra de las tablas del anexo, de siete y ocho columnas: con la del estilo no se leian bien
-# y desbordaban (revision del 04/12/2026).
-TAM_ANEXO = 8
+# Lo que el cuadre dice del expediente o de su entrada -un aviso de cuadrar_ccaa.py, un cuadre
+# que no se ha podido hacer- no se arregla regenerando el papel: se traslada al auditor. Va con
+# esta marca y no con «ATENCIÓN», que queda para lo que si obliga a corregir el papel (registro
+# del 04/12/2026: un aviso de saldos del expediente salia como ATENCIÓN y el SKILL.md mandaba
+# regenerar).
+AVISO_CUADRE = "Aviso del cuadre, para el auditor: "
 
 
 def _p(doc, texto: str, cursiva: bool = False, tam: int = 10):
@@ -50,7 +53,8 @@ def _p(doc, texto: str, cursiva: bool = False, tam: int = 10):
     return p
 
 
-def _tabla(doc, cabecera: tuple, filas: list, tam: int | None = None):
+def _tabla(doc, cabecera: tuple, filas: list):
+    """La letra de las tablas la pone generar_papel.py al final, igual para todas."""
     t = doc.add_table(rows=1, cols=len(cabecera))
     t.style = "Light Grid Accent 1"
     for i, c in enumerate(cabecera):
@@ -59,12 +63,6 @@ def _tabla(doc, cabecera: tuple, filas: list, tam: int | None = None):
         celdas = t.add_row().cells
         for i, v in enumerate(f):
             celdas[i].text = "" if v is None else str(v)
-    if tam:
-        for fila in t.rows:
-            for celda in fila.cells:
-                for parrafo in celda.paragraphs:
-                    for r in parrafo.runs:
-                        r.font.size = Pt(tam)
     return t
 
 
@@ -196,14 +194,14 @@ def anexo(doc, cuadre: dict | None) -> None:
     _tabla(doc, ("Línea de Gesia", "Rótulo en el PDF", "Ejercicio", "Cuentas anuales", "Gesia",
                  "Diferencia", "Resultado"),
            [(_linea(x), f"{x['texto']} ({_pagina(x)})", x["anio"], euros(x["pdf"]), euros(x["gesia"]),
-             euros(x["diferencia"]), RESULTADO[x["clase"]]) for x in cuadre["estados"]], tam=TAM_ANEXO)
+             euros(x["diferencia"]), RESULTADO[x["clase"]]) for x in cuadre["estados"]])
     if cuadre["cuadros"]:
         doc.add_heading("Cuadros de la memoria", level=2)
         _tabla(doc, ("Nota", "Cuadro y concepto", "Cierre", "Memoria", "Correspondencia en Gesia", "Gesia",
                      "Diferencia", "Resultado"),
                [(f"{x['nota']} ({_pagina(x)})", f"{x['cuadro']} · {x['concepto']}", x["anio"],
                  euros(x["pdf"]), x.get("referencia", ""), euros(x["gesia"]), euros(x["diferencia"]),
-                 RESULTADO[x["clase"]]) for x in cuadre["cuadros"]], tam=TAM_ANEXO)
+                 RESULTADO[x["clase"]]) for x in cuadre["cuadros"]])
 
 
 def _resta_bien(x: dict, magnitud: bool) -> bool:
@@ -215,14 +213,15 @@ def _resta_bien(x: dict, magnitud: bool) -> bool:
 
 def comprobaciones(cuadre: dict | None) -> list:
     """Lo que el papel puede afirmar del cuadre, para el bloque de uso de IA. Con ATENCIÓN lo
-    que falta o no encaja. Las del contrato las hizo cuadrar_ccaa.py y se citan como suyas; las
-    de la resta se comprueban aqui, sobre las cifras que lleva el papel."""
+    que obliga a corregir el papel; con AVISO_CUADRE lo que dice el cuadre del expediente, que
+    se traslada. Las del contrato las hizo cuadrar_ccaa.py y se citan como suyas; las de la resta
+    se comprueban aqui, sobre las cifras que lleva el papel."""
     if cuadre is None:
         return ["ATENCIÓN: no se ha hecho el cuadre de las cifras de las cuentas anuales con el "
                 "expediente: no se indicó al generar el papel."]
     if cuadre.get("estado") != "realizado":
-        return ["ATENCIÓN: el cuadre de las cifras de las cuentas anuales con el expediente no se ha "
-                "podido hacer: " + cuadre.get("motivo", "") + "."]
+        return [AVISO_CUADRE + "el cuadre de las cifras de las cuentas anuales con el expediente no "
+                "se ha podido hacer: " + cuadre.get("motivo", "") + "."]
     salida = ["Comprobado al cuadrar: " + c[0].lower() + c[1:] for c in cuadre.get("comprobaciones", [])]
     mal = ([_linea(x) + " " + x["anio"] for x in cuadre["estados"] if not _resta_bien(x, False)]
            + [x["cuadro"] + " " + x["anio"] for x in cuadre["cuadros"] if not _resta_bien(x, True)])
@@ -231,5 +230,5 @@ def comprobaciones(cuadre: dict | None) -> list:
                   "muestra el papel." if not mal else
                   "ATENCIÓN: hay diferencias del cuadre que no son la resta de las dos cifras que muestra "
                   "el papel: " + ", ".join(mal[:6]) + ".")
-    salida += ["ATENCIÓN: " + av for av in cuadre.get("avisos", [])]
+    salida += [AVISO_CUADRE + av[0].lower() + av[1:] for av in cuadre.get("avisos", []) if av]
     return salida

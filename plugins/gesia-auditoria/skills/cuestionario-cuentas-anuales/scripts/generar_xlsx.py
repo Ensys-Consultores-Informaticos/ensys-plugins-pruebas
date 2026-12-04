@@ -27,8 +27,8 @@ from openpyxl.utils import get_column_letter
 # del script no entra en sys.path y el import fallaba (registro del 20/10/2026).
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from lib_cuestionario import (COLUMNAS, RESPUESTAS, es_cabecera,
-                              leer_cuestionario, salida_utf8, valor_celda)
+from lib_cuestionario import (COLUMNAS, RESPUESTAS, RespuestasInvalidas, cargar_respuestas,
+                              es_cabecera, leer_cuestionario, salida_utf8, valor_celda)
 
 HOJA = "Guia"
 
@@ -58,13 +58,11 @@ FUENTE = Font(name="Aptos Narrow", size=11)
 FUENTE_CABECERA = Font(name="Aptos Narrow", size=11, bold=True)
 
 
-def cargar_respuestas(ruta: str | None) -> dict[str, int]:
-    """`{CodigoOrden: respuesta}`. Vacio si no se pasa fichero."""
+def respuestas_por_orden(ruta: str | None, cuestionario: dict) -> dict[str, int]:
+    """`{CodigoOrden: respuesta}`, con las de seccion entera desplegadas. Vacio sin fichero."""
     if not ruta:
         return {}
-    datos = json.loads(Path(ruta).read_text(encoding="utf-8"))
-    filas = datos["respuestas"] if isinstance(datos, dict) else datos
-    return {str(r["orden"]): int(r["respuesta"]) for r in filas}
+    return {str(r["orden"]): int(r["respuesta"]) for r in cargar_respuestas(ruta, cuestionario)}
 
 
 def main() -> int:
@@ -77,7 +75,13 @@ def main() -> int:
 
     cuestionario = leer_cuestionario(args.cuestionario)
     filas = cuestionario["filas"]
-    respuestas = cargar_respuestas(args.respuestas)
+    try:
+        respuestas = respuestas_por_orden(args.respuestas, cuestionario)
+    except RespuestasInvalidas as e:
+        print("ABORTA: respuestas.json no se puede leer sin adivinar:")
+        for err in e.errores:
+            print("  - " + err)
+        return 2
 
     sin_responder = []
     if respuestas:

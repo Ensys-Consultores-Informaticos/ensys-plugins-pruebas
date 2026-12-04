@@ -208,6 +208,67 @@ def huecos_de_orden(filas: list) -> list:
     return [n for n in range(claves[0], claves[-1] + 1) if n not in set(claves)]
 
 
+# Una seccion entera se puede contestar con una sola entrada, y solo como «No aplica»: en la
+# memoria normal (unas 440 preguntas) hay secciones enteras que no tocan al cliente -fondo de
+# comercio, combinaciones de negocios, derechos de emision, coberturas- y escribirlas pregunta a
+# pregunta con el mismo motivo es copiar lo mismo cientos de veces (registro del 04/12/2026). Un «Sí»
+# lleva su evidencia y un «No» su importe, distintos en cada pregunta: esos no van en bloque.
+RESPUESTA_POR_SECCION = 3
+
+
+class RespuestasInvalidas(ValueError):
+    """respuestas.json trae algo que no se puede leer sin adivinar."""
+
+    def __init__(self, errores: list):
+        super().__init__("; ".join(errores))
+        self.errores = errores
+
+
+def cargar_respuestas(ruta, cuestionario: dict) -> list:
+    """Las entradas de respuestas.json, con las de seccion entera desplegadas pregunta a pregunta.
+
+    Una entrada es `{"orden": N, "respuesta": …}` o `{"seccion": "P", "respuesta": 3, "motivo": …}`.
+    Las sueltas salen tal cual y en su orden -repetidas o ajenas al cuestionario incluidas: las
+    comprobaciones del papel tienen que verlas-, y despues una por cada pregunta de la seccion que
+    no tenga entrada suelta, marcada con `seccion_entera`. Lanza RespuestasInvalidas si una
+    entrada de seccion no es «No aplica», no trae motivo o nombra una seccion que no existe."""
+    try:
+        crudo = json.loads(Path(ruta).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        crudo = []
+    lista = crudo["respuestas"] if isinstance(crudo, dict) else crudo
+    secciones = {s["punto"]: s for s in cuestionario["secciones"] if s["preguntas"]}
+    sueltas, bloques, errores = [], {}, []
+    for r in lista:
+        if "orden" in r or "seccion" not in r:
+            sueltas.append(r)
+            continue
+        punto = str(r.get("seccion", "")).strip()
+        if punto not in secciones:
+            errores.append(f"la sección «{punto}» no existe en el cuestionario")
+        elif entero_o_none(r.get("respuesta")) != RESPUESTA_POR_SECCION:
+            errores.append(f"la sección {punto} va entera con «{r.get('respuesta')}», y por sección "
+                           f"solo se contesta {RESPUESTA_POR_SECCION} ({RESPUESTAS[RESPUESTA_POR_SECCION]})")
+        elif not str(r.get("motivo") or "").strip():
+            errores.append(f"la sección {punto} va entera sin motivo")
+        elif punto in bloques:
+            errores.append(f"la sección {punto} lleva dos entradas de sección entera")
+        else:
+            bloques[punto] = r
+    if errores:
+        raise RespuestasInvalidas(errores)
+    ya = {str(r.get("orden")) for r in sueltas}
+    desplegadas = []
+    for punto, b in bloques.items():
+        for f in secciones[punto]["preguntas"]:
+            if str(f["CodigoOrden"]) not in ya:
+                desplegadas.append({"orden": str(f["CodigoOrden"]), "respuesta": RESPUESTA_POR_SECCION,
+                                    "motivo": str(b["motivo"]).strip(),
+                                    "evidencia": str(b.get("evidencia") or "").strip(),
+                                    "seccion_entera": punto})
+    return sueltas + desplegadas
+
+
 def entero_o_none(bruto) -> int | None:
     texto = str(bruto if bruto is not None else "").strip()
     if not texto:

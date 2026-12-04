@@ -84,9 +84,9 @@ crear otro. Esa ruta anotada es también la que se borra al final, escrita liter
 **El dato entra por el MCP, siempre.** Los scripts no hablan con el API de Gesia: lo
 hicieron hasta el 23/08/2026 y eso hacía el skill inservible en Cowork, porque ni el
 sandbox ni el `device_bash` alcanzan el `localhost` del auditor. El cuestionario entra
-en una sola llamada a `exportar_consulta`, que lo deja en disco: son 154 filas y ~94.000
-caracteres —`consultar_gesia` cortaría en 60.000—, y tú lees de ese fichero solo la
-sección que estás contestando.
+en una sola llamada a `exportar_consulta`, que lo deja en disco: son 154 filas en la memoria
+PYME y unas 510 en la normal, de ~94.000 caracteres para arriba —`consultar_gesia` cortaría en
+60.000—, y tú lees de ese fichero solo la sección que estás contestando.
 
 **Dónde se exporta depende del entorno**, porque quien exporta y quien calcula no
 siempre son la misma máquina (ver `docs/arquitectura.md`):
@@ -116,10 +116,14 @@ contexto_expediente()
 ```
 
 **Pide ya el PDF de las cuentas anuales**, en este paso, junto al expediente: puede subirlo o
-decirte dónde está. Mientras lo localiza, sigues con el paso 2. **No lo busques tú**: ni en las
-tablas de Gesia ni recorriendo la carpeta del expediente. El PDF lo tiene el auditor, y buscarlo
-tarda y no aporta nada (medido: el modelo se ponía a buscarlo en Gesia antes de pedirlo). Se pide
-y se espera; en el paso 3 se confirma.
+decirte dónde está. **Pídelo con una pregunta de opciones**<!-- solo-cowork --> (`AskUserQuestion`)<!-- /solo-cowork -->
+—«lo subo a la conversación» o «está en esta ruta», con hueco para escribirla—, **no con un
+mensaje en el chat**: un mensaje suelto no detiene nada, se pierde entre los avances que vienen
+detrás y el auditor no lo contesta (registro del 04/12/2026: hubo que pedirlo dos veces). Si el
+entorno no tiene preguntas de opciones, pídelo y **espera la respuesta** antes de seguir.
+**No lo busques tú**: ni en las tablas de Gesia ni recorriendo la carpeta del expediente. El PDF
+lo tiene el auditor, y buscarlo tarda y no aporta nada (medido: el modelo se ponía a buscarlo en
+Gesia antes de pedirlo). En el paso 3 se confirma.
 
 **El perfil va lo primero**: marca el comienzo del procedimiento, y desde ahí el MCP lleva
 la cuenta de lo que se facilita a la herramienta, que es lo que el papel de trabajo dirá en su
@@ -201,13 +205,34 @@ que llevan el año del cierre en el nombre o en el de su carpeta, o se modificar
 cierre. Ofrécelos con nombre, carpeta, tamaño y fecha, y que elija él. Si no hay ninguno, díselo
 y pide el fichero; no amplíes la búsqueda por tu cuenta.
 
-**Lee el PDF directamente, sin convertirlo con ningún script.** La herramienta de lectura
+**Lee el PDF directamente: el skill no trae ningún script para convertirlo.** La herramienta de lectura
 abre PDFs, y los abre igual de bien cuando son un escaneo — que es el caso normal, no la
 excepción: las cuentas anuales que el auditor archiva son el ejemplar **firmado**, y en
 el expediente de calibración eran 31 páginas con **cero** caracteres extraíbles.
 
 Van en tramos de 20 páginas como máximo por lectura, así que unas cuentas anuales normales
 son dos lecturas.
+
+**Pero no todas las cuentas son un escaneo**, y el método se elige por el PDF que haya. Lo dices
+en el paso 8 con `--lectura-pdf`, y el papel lo pone en su ficha: el revisor tiene que saber cómo
+se leyó para saber qué mirar.
+
+| El PDF | Cómo se reconoce | Cómo se lee | `--lectura-pdf` |
+|---|---|---|---|
+| **Escaneo** (lo normal: el ejemplar firmado) | no tiene texto extraíble | con la herramienta de lectura, como imagen, en tramos de 20 páginas | `imagen` |
+| **Con texto, en un idioma** (exportado de Word o similar) | `pdftotext -l 2` devuelve texto legible | extrayendo el texto con `pdftotext -layout`, que da las cifras exactas y cuesta menos que la imagen; o como imagen, si lo prefieres | `texto` (o `imagen`) |
+| **Con texto, bilingüe a dos columnas** | la extracción sale con los dos idiomas en paralelo o entrelazados | el texto corrido, solo la columna en castellano —el idioma del cuestionario—, recortando la página (`pdftotext -layout -x … -W …`, con el ancho que da `pdfinfo`); **las páginas con tablas, a ancho completo** | `columna` |
+
+En el bilingüe, **el recorte parte las tablas que ocupan todo el ancho** —balance, pérdidas y
+ganancias, cambios en el patrimonio neto, flujos de efectivo y los cuadros de la memoria— y se
+pierden columnas. Esas páginas se sacan enteras; si una página recortada sale con una tabla a
+medias, vuelve a sacarla sin recortar (registro del 04/12/2026).
+
+Con texto extraído, **mira además como imagen la portada, una página del balance y la de
+firmas**: la portada para comprobar que es esta sociedad (el párrafo siguiente), el balance para ver qué
+columna es el ejercicio y cuál el anterior —la extracción no siempre las deja en su sitio—, y la
+de firmas porque es la que dice si el documento es el formulado. Si el entorno no tiene
+`pdftotext`, se lee como imagen, sea el PDF que sea.
 
 **Que el PDF es de esta sociedad se comprueba en la imagen de la página, no en el texto
 extraído.** La cabecera con el nombre de la sociedad va a menudo como **logotipo**, que es una
@@ -307,7 +332,9 @@ Dos detalles que cuestan una vuelta si se olvidan:
 - **`Punto` es numérico** y va sin comillas si alguna vez lo filtras.
 
 **Comprueba el recuento que te devuelve** y quédatelo: es con lo que se compara luego si el
-contrato avisa de que faltan preguntas. El PYME son 154 filas.
+contrato avisa de que faltan preguntas. El PYME son 154 filas; el de la memoria normal, unas
+510 —442 preguntas en 67 secciones—, tres veces más. Con el normal, la sección entera del paso 6
+es lo que hace la sesión llevadera.
 
 **No abras `cuestionario.json`.** Lo leen los scripts, y es justo el fichero que no tiene
 que pasar por tu contexto: son 129 KB de texto del máster que no aportan nada hasta que hay
@@ -371,9 +398,13 @@ python "$SKILL/scripts/verificar_contrato.py" \
     --cuestionario "$DATOS/cuestionario.json" --guia "<el CodigoGuia del paso 4>"
 ```
 
-Salida `2` → **para**. No se genera nada. Salida `1` son avisos: léelos, sobre todo el
-**C12**, que dice si el cuestionario ya tenía respuestas. Si las tenía, **pregunta al
-usuario, antes de seguir, cuál de las tres quiere**:
+Salida `2` → **para**. No se genera nada. Salida `1` son avisos, y **todos se le trasladan al
+auditor**, también los que no piden decidir nada: el **C07**, por ejemplo, dice que hay
+cabeceras de sección que traen respuesta en el expediente y que en el Excel de importación van
+vacías, y eso tiene que saberlo antes de importar (registro del 04/12/2026: se trasladó el C12 y
+el C07 se quedó por el camino). El que pide decisión es el **C12**, que dice si el cuestionario
+ya tenía respuestas. Si las tenía, **pregunta al usuario, antes de seguir, cuál de las tres
+quiere**:
 
 | Salida | Cómo se contesta | Papel |
 |---|---|---|
@@ -611,6 +642,33 @@ puede contestar, va un `4` con el motivo. Las **cabeceras de sección no se resp
 `evidencia` es obligatoria para un `1`. Sin ella, la respuesta es `4`. Y la página que cite
 es la del fichero PDF (paso 3), nunca la impresa.
 
+**Una sección que no toca a la empresa se contesta entera, con una sola entrada.** En la memoria
+normal hay secciones completas —fondo de comercio, combinaciones de negocios, derechos de
+emisión, coberturas, valor razonable— que en la mayoría de las empresas no existen, y
+contestarlas pregunta a pregunta es copiar el mismo motivo decenas de veces:
+
+```json
+{"seccion": 14, "respuesta": 3,
+ "motivo": "La sociedad no tiene fondo de comercio: no figura en el balance ni en la nota de intangibles",
+ "evidencia": "Balance, p. 3"}
+```
+
+`seccion` es el número que pasas a `mostrar_seccion.py --punto`. Los scripts la despliegan en
+todas sus preguntas, con el mismo motivo, y el papel lo dice: en el detalle, el motivo de cada una
+empieza por «Toda la sección». Tres reglas, y los scripts paran con `2` si no se cumplen:
+
+- **Solo `3` (No aplica).** Un `1` lleva su evidencia y un `2` su importe, distintos en cada
+  pregunta; un `4` es una duda concreta. Ninguno de los tres va en bloque.
+- **Con motivo**, que diga por qué la sección entera no toca: lo que la pregunta nombra no existe.
+- **Una pregunta suelta manda sobre la sección.** Si en una sección que no aplica hay una pregunta
+  que sí se contesta —un `1` porque la memoria dice expresamente que no hay fondo de comercio—, va
+  como entrada suelta con su `orden`, y la sección cubre el resto.
+
+Antes de contestar en bloque, **lee la sección con `mostrar_seccion.py`**, como todas: hay
+secciones que mezclan preguntas de una circunstancia que no se da con otras generales que sí. Y la
+regla 1 vale aquí igual: si no puedes saber desde las cuentas si la circunstancia existe, es `4`,
+y la sección no va en bloque.
+
 **Da noticias al usuario al terminar cada bloque de secciones** —cada tres o cuatro secciones,
 o unas treinta preguntas—, en una línea: «Secciones 1 a 4 contestadas: 38 de 137 preguntas, 2
 en `2` y 6 en `4`. Sigo con la 5.» Y guarda `respuestas.json` en ese momento, no solo al final.
@@ -627,7 +685,9 @@ python "$SKILL/scripts/mostrar_seccion.py" --cuestionario "$DATOS/cuestionario.j
 ```
 
 Sale con `1` y la lista si queda alguna pregunta sin respuesta válida: contéstala y repite. Es más
-fácil dejarse una escribiendo sección a sección que verlo en un JSON de ciento y pico entradas.
+fácil dejarse una escribiendo sección a sección que verlo en un JSON de ciento y pico entradas. Y
+sale con `2` si una entrada de sección entera no vale —otra respuesta que `3`, sin motivo, o una
+sección que no existe—: corrígela; el Excel y el papel tampoco se generarían con ella.
 
 ### Paso 7 — Generar el Excel
 
@@ -654,10 +714,21 @@ Aborta si falta alguna pregunta por responder o si hay respuestas fuera de 1-4.
 
 <!-- solo-cowork:alt=**El destino es la carpeta del expediente**, directamente: `<expediente>/AsistenteIA/CuestionarioCuentasAnuales/`. Vale igual para el papel de trabajo del paso siguiente. -->**El destino depende del entorno.** En la máquina del auditor, directamente
 `<expediente>/AsistenteIA/CuestionarioCuentasAnuales/`. En Cowork el script escribe
-en el sandbox, así que va a `$TRABAJO` y luego se baja: `SendUserFile` devuelve un
-`file_uuid` y `device_commit_files` lo escribe en esa carpeta del expediente. Vale
-igual para el papel de trabajo del paso siguiente. **Cada fichero por su nombre exacto,
-nunca con un comodín**: en `$TRABAJO` están también las notas, las respuestas y el
+en el sandbox, y luego se baja a esa carpeta del expediente con `device_commit_files`. Vale
+igual para el papel de trabajo del paso siguiente. Hay dos formas de dárselo, y las dos están
+medidas:
+
+- **Con `stagedPath`**: el script escribe en `/mnt/user-data/outputs/<fichero>` (`--salida`) y
+  `device_commit_files` lo toma de ahí. Así se bajaron el Excel y el Word en el registro del
+  04/12/2026, sin rechazos. Es la directa, y no hace falta enseñar el fichero en el chat.
+- **Con `fileUuid`**: el script escribe en `$TRABAJO`, `SendUserFile` lo envía y devuelve un
+  `fileUuid`, y `device_commit_files` lo escribe con él. Es la que hay que usar si la primera
+  falla —el 21/10/2026, en otro procedimiento, `stagedPath` devolvió 404—, y la que sirve además
+  para enseñar el fichero en el chat.
+
+Usa una, y si `device_commit_files` devuelve un error, la otra, **una sola vez**. Lo que cuenta es
+su respuesta: los dos ficheros en `written` y `rejected` vacío. **Cada fichero por su nombre
+exacto, nunca con un comodín**: en `$TRABAJO` están también las notas, las respuestas y el
 cuestionario exportado, y nada de eso va al expediente.<!-- /solo-cowork -->
 
 Copia once columnas literales del expediente y calcula una, `Respuesta`. En particular
@@ -674,6 +745,7 @@ python "$SKILL/scripts/generar_papel.py" \
     --cliente "<razón social>" --cierre "<fecha de cierre>" \
     --xlsx "<el Excel que acaba de escribir el paso 7>" \
     --pdf "<el PDF confirmado en el paso 3, con su ruta en el equipo del auditor>" \
+    --lectura-pdf <imagen | texto | columna> \
     --cuadre "$TRABAJO/cuadre.json" \
     --salida "<expediente>/AsistenteIA/CuestionarioCuentasAnuales/revision_memoria_<CLIENTE>_<EJERCICIO>.docx"
 ```
@@ -714,10 +786,22 @@ toca, porque lo lee el importador de Gesia y una hoja de más podría romper la 
   cual en la ficha de cabecera, junto a la línea que dice cómo se numeran las páginas citadas,
   y sin él el script para con salida `2`. El MCP no lo ve, así que el apartado de uso de IA lo
   declara además como información facilitada en claro.
+- **`--lectura-pdf`** es obligatorio: cómo leíste el PDF, según la tabla del paso 3 —`imagen`,
+  `texto` o `columna`—. El papel lo dice en la ficha con una frase fija. Si lo leíste de dos
+  formas, el que corresponda a la mayor parte del documento: unas páginas vistas como imagen para
+  comprobar la portada o el balance no cambian que se leyera por el texto.
 
-Las comprobaciones de la herramienta se calculan sobre lo que lleva el papel y, si algo no
-cuadra —un «Sí» sin evidencia, una pregunta sin respuesta, un Excel que dice otra cosa—, lo
-dicen con «ATENCIÓN» y el script lo imprime: corrígelo y vuelve a generar. Los apartados de la
+Las comprobaciones de la herramienta se calculan sobre lo que lleva el papel, y el script las
+imprime al acabar. **Hay dos clases, y solo una se arregla regenerando:**
+
+- **«ATENCIÓN»** es un fallo del papel —un «Sí» sin evidencia, una pregunta sin respuesta, un
+  Excel que dice otra cosa, un cuadre que no se pasó—: **corrígelo y vuelve a generar**. Un papel
+  con una ATENCIÓN no se entrega.
+- **«Aviso del cuadre, para el auditor»** es algo del expediente o de las cuentas —que el cuadre
+  no se pudo hacer, que en unas cuentas el saldo auditado no es cliente más ajustes—: regenerar no
+  lo cambia. **Trasládaselo al auditor** tal cual al entregar, y sigue.
+
+Los apartados de la
 herramienta quedan con huecos que se rellenan al archivar (paso 9); los de verificación,
 verificado por, efecto en la conclusión y revisión **son del equipo y salen en blanco**. No
 escribas nada en ellos ni propongas texto para ellos.
@@ -748,7 +832,8 @@ que tiene que mirar si el apartado de uso de IA lista algo que este procedimient
 
 Di la ruta completa de los dos ficheros —siempre
 `<expediente>\AsistenteIA\CuestionarioCuentasAnuales\`—, **cuántas preguntas
-quedaron en `2` y en `4`** y **cuántas diferencias tiene el apartado «Incorrecciones»** (o por
+quedaron en `2` y en `4`**, **qué secciones se contestaron enteras como «No aplica»** —son las
+que puede revisar en bloque— y **cuántas diferencias tiene el apartado «Incorrecciones»** (o por
 qué no se pudo cuadrar), que es el trabajo que le queda al auditor. Los avisos del cuadre, si
 los hubo, van literales. Recuérdale que:
 
@@ -816,14 +901,17 @@ archivo del encargo. El papel de trabajo ya lo recoge, pero tenlo presente al ex
 | El MCP avisa de otra conversación con otro expediente o perfil en el mismo servidor | se le dice al auditor tal cual y **no se sigue hasta que confirme** |
 | El usuario no ha dicho qué PDF leer, o hay varias copias | se le pregunta, con la lista de copias (nombre, carpeta, tamaño, fecha); no se elige por él |
 | La razón social no sale en el texto extraído del PDF | se mira en la imagen de la portada y las cabeceras (suele ser un logotipo); solo si tampoco está ahí, se pregunta |
+| El PDF tiene texto, o es bilingüe a dos columnas | se lee por el texto —en el bilingüe, la columna del idioma del cuestionario y las tablas a ancho completo— y el papel lo dice (`--lectura-pdf`) |
 | No sale ningún `CodigoGuia` para la referencia | **para**: el cuestionario no tiene contenido en el expediente |
 | `cuadrar_ccaa.py` sale con `3` | la transcripción tiene un error que el script nombra: se corrige y se repite |
 | `cuadrar_ccaa.py` sale con `2` (balance de Gesia descuadrado, estados sin recalcular, ajustes sin aprobar en el saldo) | se le dice al auditor con el motivo, se sigue con el cuestionario, y el papel dice por qué no hay cuadre |
 | El expediente no tiene el ejercicio de la columna comparativa | esa columna sale «sin dato», con un aviso; la del ejercicio se cuadra igual |
 | No hay `IR_T` en `contexto_expediente` | se cuadra sin la marca de trivialidad, con un aviso |
-| El saldo auditado no casa, cuenta a cuenta, con los asientos de ajuste | se cuadra contra el saldo auditado igualmente, con un aviso de que no se ha podido comprobar que recoja solo los aprobados |
+| El saldo auditado no casa, cuenta a cuenta, con los asientos de ajuste | se cuadra contra el saldo auditado igualmente, con un aviso que da las cifras de las cuentas y cuántos apuntes de ajuste tiene el expediente (o que no tiene ninguno); se traslada al auditor, no se regenera |
+| Una entrada de sección entera de `respuestas.json` no vale (no es `3`, sin motivo, sección que no existe) | `--faltan`, `generar_xlsx.py` y `generar_papel.py` paran con `2` y dicen cuál: se corrige |
 | `sellar_uso_ia` dice que no hay huecos | el papel ya estaba sellado o no es el que escribió el script: no lo repitas, dilo |
 | `sellar_uso_ia` dice que no tiene constancia de lo facilitado | o no se sirvió nada por el plugin, o el MCP se reinició a mitad: el papel lo dice y remite a `RegistroEmision.jsonl`; cuéntaselo al auditor tal cual |<!-- solo-cowork -->
 | La carpeta del expediente no está conectada a la sesión (Cowork) | `device_request_folder_access` sobre la carpeta que contiene el `.gs3`, y sobre la de `_tmp_cowork` si es otra, **antes del paso 3**; si no se concede, **para** y se dice |
 | `device_stage_files` falla por permisos (Cowork) | `device_request_folder_access` sobre la raíz conectada y un reintento; si vuelve a fallar, **para** y se dice |
+| `device_commit_files` da error con una de las dos formas, `stagedPath` o `fileUuid` (Cowork) | se usa la otra, una vez; si también falla, se le dice al auditor con la ruta de los ficheros en el sandbox |
 | El equipo del auditor se desconecta después de contestar (Cowork: «disconnected before responding», «not connected to the bridge») | se generan el Excel y el papel en el sandbox, se le envían con `SendUserFile` y se le dice que **faltan la copia al expediente, el sello y la limpieza**. Al reconectar, se hacen esos tres pasos sobre los mismos ficheros, sin regenerarlos |<!-- /solo-cowork -->

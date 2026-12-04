@@ -536,6 +536,12 @@ def casos(tmp: Path):
     yield ("cadena del saldo rota: se cuadra sin explicar por el cliente, con aviso",
            lambda: rc["estado"] == "realizado" and any("cliente + ajustes" in a for a in rc["avisos"])
            and "coincide_cliente" not in _uno(rc["estados"], codigo="Activo A)II.", anio="2025"))
+    yield ("y el aviso da las cifras de la cuenta y los apuntes del auditor que hay",
+           lambda: any("3000: auditado 30.000,00, cliente + ajustes + reclasificaciones 29.000,00" in a
+                       and "suman 4 apuntes" in a for a in rc["avisos"]))
+    rc0 = _cuadrar(cuentas=cadena, ajustes=[])
+    yield ("sin ningun asiento del auditor, el aviso lo dice",
+           lambda: any("no tiene ningún asiento de ajuste ni de reclasificación" in a for a in rc0["avisos"]))
     sin_ir = _cuadrar(ir_t=None)
     yield ("sin importancia relativa: sin marca de trivial, con aviso",
            lambda: "trivial" not in _uno(sin_ir["estados"], codigo="Activo A)II.", anio="2025")

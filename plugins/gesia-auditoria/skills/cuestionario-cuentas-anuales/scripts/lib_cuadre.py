@@ -483,15 +483,26 @@ def contrato(est: Estructura, ejer: dict, filas_por_ej: dict, ajustes: list, ind
                           f"({_citar(malas)}): se compara con la cifra que guarda Gesia en la línea.")
 
     cliente = True
-    cadena_rota = [texto(c.get("Cuenta")) for c in actuales
-                   if abs(redondear(a_float(c.get("SaldoCliente")) + a_float(c.get("SaldoAj"))
-                                    + a_float(c.get("SaldoRec"))) - a_float(c.get("SaldoAuditoria")))
-                   > TOLERANCIA_EXPEDIENTE]
+
+    def cadena(c: dict) -> float:
+        return redondear(a_float(c.get("SaldoCliente")) + a_float(c.get("SaldoAj")) + a_float(c.get("SaldoRec")))
+
+    rotas = [c for c in actuales if abs(cadena(c) - a_float(c.get("SaldoAuditoria"))) > TOLERANCIA_EXPEDIENTE]
+    cadena_rota = [texto(c.get("Cuenta")) for c in rotas]
     if cadena_rota:
         cliente = False
+        # Con las cifras de cada cuenta y los apuntes que tiene el expediente: sin eso, el aviso no
+        # dejaba ver de donde podia venir, y con cero asientos se lee de otra manera (registro del
+        # 04/12/2026). Se describe; la causa la mira el auditor en la cuenta.
+        n_apuntes = sum(int(a_float(a.get("Apuntes"))) for a in ajustes or [])
+        cifras = "; ".join(f"{texto(c.get('Cuenta'))}: auditado {euros(a_float(c.get('SaldoAuditoria')))}, "
+                           f"cliente + ajustes + reclasificaciones {euros(cadena(c))}" for c in rotas[:4])
         avisos.append(f"En {len(cadena_rota)} cuentas el saldo auditado no es cliente + ajustes + "
-                      f"reclasificaciones ({_citar(cadena_rota)}): no se dice qué diferencias "
-                      "coinciden con el saldo del cliente antes de ajustes.")
+                      f"reclasificaciones ({cifras}" + ("; …" if len(rotas) > 4 else "") + "). "
+                      + ("El expediente no tiene ningún asiento de ajuste ni de reclasificación del "
+                         "auditor. " if not n_apuntes else
+                         f"Los asientos del auditor suman {n_apuntes} apuntes en el expediente. ")
+                      + "No se dice qué diferencias coinciden con el saldo del cliente antes de ajustes.")
     else:
         hechas.append(f"En las {len(actuales)} cuentas del ejercicio, saldo auditado = cliente + "
                       "ajustes + reclasificaciones.")

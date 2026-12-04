@@ -31,7 +31,8 @@ from pathlib import Path
 # del script no entra en sys.path y el import fallaba (registro del 20/10/2026).
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from lib_cuestionario import RESPUESTAS, entero_o_none, leer_cuestionario, salida_utf8
+from lib_cuestionario import (RESPUESTAS, RespuestasInvalidas, cargar_respuestas, entero_o_none,
+                              leer_cuestionario, salida_utf8)
 
 # Cuantas preguntas sin respuesta se listan. Lo justo para ir a por ellas; el resto se cuenta.
 MAX_LISTA = 40
@@ -43,12 +44,9 @@ def limpiar(texto: str) -> str:
 
 
 def faltan(datos: dict, ruta_respuestas: str) -> list:
-    """Las preguntas sin una respuesta 1-4 en respuestas.json, como (orden, punto, texto)."""
-    try:
-        crudo = json.loads(Path(ruta_respuestas).read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        crudo = []
-    lista = crudo["respuestas"] if isinstance(crudo, dict) else crudo
+    """Las preguntas sin una respuesta 1-4 en respuestas.json, como (orden, punto, texto). Las
+    contestadas con una entrada de seccion entera cuentan como contestadas."""
+    lista = cargar_respuestas(ruta_respuestas, datos)
     validas = {str(r.get("orden")) for r in lista if entero_o_none(r.get("respuesta")) in RESPUESTAS}
     res = []
     for s in datos["secciones"]:
@@ -74,7 +72,13 @@ def main() -> int:
     secciones = datos["secciones"]
 
     if args.faltan:
-        sin = faltan(datos, args.faltan)
+        try:
+            sin = faltan(datos, args.faltan)
+        except RespuestasInvalidas as e:
+            print("ERROR en respuestas.json:")
+            for err in e.errores:
+                print("  - " + err)
+            return 2
         if not sin:
             print(f"Las {datos['n_preguntas']} preguntas tienen respuesta.")
             return 0

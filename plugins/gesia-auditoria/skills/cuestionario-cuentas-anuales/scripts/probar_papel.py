@@ -30,8 +30,8 @@ sys.path.insert(0, str(AQUI))
 
 from lib_cuestionario import salida_utf8                   # noqa: E402
 from lib_uso_ia import EFECTO, REVISION, TITULO, VERIFICACION, VERIFICADO  # noqa: E402
-from papel_cuadre import TAM_ANEXO, TITULO_ANEXO as ANEXO   # noqa: E402
-from generar_papel import TITULO_COMPARACION                # noqa: E402
+from papel_cuadre import AVISO_CUADRE, TITULO_ANEXO as ANEXO  # noqa: E402
+from generar_papel import TAM_TABLAS, TITULO_COMPARACION    # noqa: E402
 
 
 def _cuadre_bien(carpeta: Path) -> dict:
@@ -102,7 +102,8 @@ def cuadre_de_prueba(carpeta: Path, transformar=None) -> Path:
 
 def _generar(carpeta: Path, respuestas: list, respuestas_xlsx: list | None = None,
              con_xlsx: bool = True, pdf: str | None = PDF_PRUEBA, cuadre: Path | str | None = "auto",
-             cuestionario: list | None = None, comparar: bool = False) -> tuple:
+             cuestionario: list | None = None, comparar: bool = False,
+             lectura: str | None = "imagen") -> tuple:
     """Escribe el Excel y el papel. Devuelve (salidas de los procesos, ruta xlsx, ruta docx).
     Con cuadre="auto", el del expediente sintetico; con None, sin --cuadre."""
     if cuadre == "auto":
@@ -124,6 +125,8 @@ def _generar(carpeta: Path, respuestas: list, respuestas_xlsx: list | None = Non
              "--salida", str(docx_)]
     if pdf is not None:
         orden += ["--pdf", pdf]
+    if lectura is not None:
+        orden += ["--lectura-pdf", lectura]
     if con_xlsx:
         orden += ["--xlsx", str(xlsx)]
     if cuadre is not None:
@@ -172,6 +175,41 @@ def tamanos_tabla(ruta, cabecera0: str, columnas: int | None = None) -> set:
             return {r.font.size.pt if r.font.size else None for row in t.rows for c in row.cells
                     for p in c.paragraphs for r in p.runs}
     return set()
+
+
+def tamanos_tablas(ruta) -> set:
+    """Los tamaños de letra, en puntos, de todo el texto de todas las tablas del papel."""
+    import docx
+
+    return {r.font.size.pt if r.font.size else None for t in docx.Document(str(ruta)).tables
+            for row in t.rows for c in row.cells for p in c.paragraphs for r in p.runs}
+
+
+def marcas_parrafo(ruta) -> set:
+    """El tamaño (en medios puntos) de la marca de cada parrafo de las tablas: el que hereda lo
+    que se escriba despues en la celda."""
+    import docx
+    from docx.oxml.ns import qn
+
+    valores = set()
+    for t in docx.Document(str(ruta)).tables:
+        for row in t.rows:
+            for c in row.cells:
+                for p in c.paragraphs:
+                    ppr = p._p.pPr
+                    sz = ppr.find(qn("w:rPr") + "/" + qn("w:sz")) if ppr is not None else None
+                    valores.add(sz.get(qn("w:val")) if sz is not None else None)
+    return valores
+
+
+def respuestas_xlsx(ruta) -> dict:
+    """{CodigoOrden: Respuesta} de la hoja del Excel de importacion."""
+    from openpyxl import load_workbook
+
+    hoja = load_workbook(str(ruta)).worksheets[0]
+    filas = list(hoja.iter_rows(values_only=True))
+    io, ir = filas[0].index("CodigoOrden"), filas[0].index("Respuesta")
+    return {str(f[io]): f[ir] for f in filas[1:]}
 
 
 def textos_runs(ruta) -> list:
@@ -259,12 +297,26 @@ def casos(tmp: Path):
            lambda: _ficha(papel).get("Cuentas anuales leídas") == PDF_PRUEBA)
     yield ("y en una linea, que paginas son las que citan las evidencias",
            lambda: _ficha(papel).get("Páginas citadas", "").startswith("Las del fichero PDF"))
+    yield ("y como se ha leido el PDF, con la frase fija del metodo",
+           lambda: _ficha(papel).get("Cómo se ha leído el PDF") == "Como imagen, página a página"
+           and "leídas como imagen, página a página." in texto_tablas(papel))
 
-    # Sin PDF no hay papel: tiene que decir siempre que documento se leyo
-    for nombre, pdf in (("sin --pdf", None), ("con --pdf vacio", "  ")):
-        carpeta = tmp / ("pdf_" + str(pdf is None))
+    # Un PDF bilingüe a dos columnas lo dice el papel (registro del 04/12/2026)
+    bil = tmp / "bilingue"
+    bil.mkdir()
+    (_, sb), _, papel_bil = _generar(bil, BUENAS, lectura="columna")
+    yield ("con --lectura-pdf columna, la ficha dice que va a dos columnas y cual se leyo",
+           lambda: sb.returncode == 0
+           and "dos columnas en dos idiomas" in _ficha(papel_bil).get("Cómo se ha leído el PDF", ""))
+
+    # Sin PDF, o sin decir como se leyo, no hay papel: tiene que decirlo siempre
+    for i, (nombre, pdf, lectura) in enumerate((
+            ("sin --pdf", None, "imagen"), ("con --pdf vacio", "  ", "imagen"),
+            ("sin --lectura-pdf", PDF_PRUEBA, None),
+            ("con un metodo de lectura que no existe", PDF_PRUEBA, "ocr"))):
+        carpeta = tmp / ("pdf_" + str(i))
         carpeta.mkdir()
-        (_, sp), _, papel_sp = _generar(carpeta, BUENAS, pdf=pdf)
+        (_, sp), _, papel_sp = _generar(carpeta, BUENAS, pdf=pdf, lectura=lectura)
         yield (nombre + ", el papel no se genera (salida 2)",
                lambda sp=sp, papel_sp=papel_sp: sp.returncode == 2 and not papel_sp.exists())
 
@@ -286,7 +338,8 @@ def casos(tmp: Path):
     yield ("un Excel que no dice lo mismo que el papel sale con ATENCIÓN",
            lambda: "ATENCIÓN: el Excel de importación «AG20-01_PRUEBA.xlsx» no coincide"
            in texto_tablas(papel_mal))
-    yield ("y el script lo dice en pantalla", lambda: "con ATENCIÓN:" in mb.stdout)
+    yield ("y el script lo dice en pantalla, como algo que obliga a regenerar",
+           lambda: "con ATENCIÓN (hay que corregir el papel y volver a generarlo):" in mb.stdout)
 
     sin = tmp / "sin"
     sin.mkdir()
@@ -314,9 +367,12 @@ def casos(tmp: Path):
            lambda: encabezados(papel).index("Alcance y limitaciones")
            < encabezados(papel).index(ANEXO) < encabezados(papel).index(TITULO)
            and filas_tabla_con(papel, "Línea de Gesia") == _cuadre_bien(bien)["resumen"]["estados"]["comparadas"])
-    yield (f"las tablas del anexo van a {TAM_ANEXO} puntos, cabecera incluida",
-           lambda: tamanos_tabla(papel, "Línea de Gesia") == {TAM_ANEXO}
-           and tamanos_tabla(papel, "Nota", columnas=8) == {TAM_ANEXO})
+    yield (f"todas las tablas del papel van a {TAM_TABLAS} puntos: ficha, detalle, anexo y uso de IA",
+           lambda: tamanos_tablas(papel) == {TAM_TABLAS}
+           and tamanos_tabla(papel, "Línea de Gesia") == {TAM_TABLAS}
+           and tamanos_tabla(papel, "#") == {TAM_TABLAS})
+    yield ("y las celdas vacias del equipo tambien: lo que se escriba en ellas sale a ese tamaño",
+           lambda: marcas_parrafo(papel) == {str(TAM_TABLAS * 2)})
     yield ("la ficha resume el cuadre",
            lambda: _ficha(papel).get("Cuadre con el expediente", "").startswith("Diferencias en los estados: 14;"))
     yield ("las limitaciones dicen que las cifras las transcribio la herramienta",
@@ -340,10 +396,24 @@ def casos(tmp: Path):
                   "avisos": []})
     nr = tmp / "nr"
     nr.mkdir()
-    (_, _), _, papel_nr = _generar(nr, BUENAS, cuadre=cuadre_de_prueba(nr / "cuadre", _no_realizado))
-    yield ("cuadre no realizado: el papel dice por qué, con ATENCIÓN",
+    (_, bnr), _, papel_nr = _generar(nr, BUENAS, cuadre=cuadre_de_prueba(nr / "cuadre", _no_realizado))
+    yield ("cuadre no realizado: el papel dice por qué, como aviso para el auditor y no como ATENCIÓN",
            lambda: "No se ha podido hacer el cuadre: el balance del expediente de 2025 no cuadra"
-           in texto_parrafos(papel_nr) and "ATENCIÓN: el cuadre" in texto_tablas(papel_nr))
+           in texto_parrafos(papel_nr) and AVISO_CUADRE + "el cuadre" in texto_tablas(papel_nr)
+           and "ATENCIÓN" not in texto_tablas(papel_nr) and "0 con ATENCIÓN." in bnr.stdout)
+
+    # Un aviso del cuadre sobre el expediente no obliga a regenerar el papel (registro del 04/12/2026)
+    def _con_aviso(d):
+        d["avisos"] = ["En 2 cuentas el saldo auditado no es cliente + ajustes + reclasificaciones."]
+    av = tmp / "aviso"
+    av.mkdir()
+    (_, bav), _, papel_av = _generar(av, BUENAS, cuadre=cuadre_de_prueba(av / "cuadre", _con_aviso))
+    yield ("un aviso del cuadre va al uso de IA como aviso para el auditor, sin ATENCIÓN",
+           lambda: AVISO_CUADRE + "en 2 cuentas el saldo auditado" in texto_tablas(papel_av)
+           and "ATENCIÓN" not in texto_tablas(papel_av))
+    yield ("y en pantalla sale aparte: 0 con ATENCIÓN y 1 aviso que se traslada",
+           lambda: "0 con ATENCIÓN." in bav.stdout and "1 avisos del expediente" in bav.stdout
+           and "se trasladan al auditor" in bav.stdout)
 
     def _tocado(d):
         for x in d["estados"]:
@@ -399,6 +469,37 @@ def casos(tmp: Path):
     yield ("--faltan dice la pregunta sin respuesta y sale con 1; con todas, sale con 0",
            lambda: falta.returncode == 1 and "[orden 7] 2.3" in falta.stdout
            and todas.returncode == 0 and "Las 5 preguntas tienen respuesta" in todas.stdout)
+
+    # Una seccion entera de una vez, solo «No aplica» (registro del 04/12/2026, memoria normal)
+    blo = tmp / "bloque"
+    blo.mkdir()
+    en_bloque = BUENAS[:2] + [
+        {"seccion": "2", "respuesta": 3, "motivo": "La empresa no tiene esta casuistica"},
+        {"orden": 5, "respuesta": 1, "motivo": "Nota 2.1", "evidencia": "Nota 2.1, p. 6"}]
+    (ablo, bblo), xblo, papel_blo = _generar(blo, en_bloque)
+    yield ("una entrada de seccion entera responde las preguntas de la seccion que no tienen la suya",
+           lambda: bblo.returncode == 0 and ablo.returncode == 0
+           and respuestas_xlsx(xblo) == {"1": None, "2": 1, "3": 2, "4": None, "5": 1, "6": 3, "7": 3})
+    yield ("en el papel, su motivo dice que es de toda la seccion, y el uso de IA las cuenta",
+           lambda: "Toda la sección: La empresa no tiene esta casuistica" in texto_tablas(papel_blo)
+           and "2 preguntas se han contestado «No aplica» por sección entera" in texto_tablas(papel_blo)
+           and "Nota 2.1 Nota 2.1, p. 6" in texto_tablas(papel_blo))
+    yield ("--faltan las da por contestadas",
+           lambda: _script("mostrar_seccion.py", "--cuestionario", blo / "cuestionario.json",
+                           "--faltan", blo / "respuestas.json").returncode == 0)
+    malo = tmp / "bloque_malo"
+    malo.mkdir()
+    (amal, bmal), xmal, papel_malo = _generar(
+        malo, BUENAS[:2] + [{"seccion": "2", "respuesta": 1, "motivo": "Todo consta en la nota 2"}])
+    yield ("una seccion entera que no es «No aplica» no se acepta: ni papel ni Excel (salida 2)",
+           lambda: bmal.returncode == 2 and not papel_malo.exists() and amal.returncode == 2
+           and not xmal.exists() and "solo se contesta 3" in bmal.stderr)
+    (malo / "sin_motivo.json").write_text(json.dumps({"respuestas": BUENAS[:2] + [
+        {"seccion": "2", "respuesta": 3}, {"seccion": "9", "respuesta": 3, "motivo": "x"}]}), encoding="utf-8")
+    sm = _script("mostrar_seccion.py", "--cuestionario", malo / "cuestionario.json",
+                 "--faltan", malo / "sin_motivo.json")
+    yield ("ni sin motivo, ni de una seccion que no existe",
+           lambda: sm.returncode == 2 and "sin motivo" in sm.stdout and "«9» no existe" in sm.stdout)
 
     yield ("lib_uso_ia.py es identico en todos los skills que lo llevan", copias_iguales)
 
