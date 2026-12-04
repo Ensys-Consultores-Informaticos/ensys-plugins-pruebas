@@ -37,6 +37,10 @@ ENTRADILLA = (
 
 RESULTADO = {CUADRA: "Cuadra", DIFERENCIA: "Difiere", SIGNO: "Solo el signo", SIN_DATO: "Sin dato"}
 
+# Letra de las tablas del anexo, de siete y ocho columnas: con la del estilo no se leian bien
+# y desbordaban (revision del 04/12/2026).
+TAM_ANEXO = 8
+
 
 def _p(doc, texto: str, cursiva: bool = False, tam: int = 10):
     p = doc.add_paragraph()
@@ -46,7 +50,7 @@ def _p(doc, texto: str, cursiva: bool = False, tam: int = 10):
     return p
 
 
-def _tabla(doc, cabecera: tuple, filas: list) -> None:
+def _tabla(doc, cabecera: tuple, filas: list, tam: int | None = None):
     t = doc.add_table(rows=1, cols=len(cabecera))
     t.style = "Light Grid Accent 1"
     for i, c in enumerate(cabecera):
@@ -55,6 +59,13 @@ def _tabla(doc, cabecera: tuple, filas: list) -> None:
         celdas = t.add_row().cells
         for i, v in enumerate(f):
             celdas[i].text = "" if v is None else str(v)
+    if tam:
+        for fila in t.rows:
+            for celda in fila.cells:
+                for parrafo in celda.paragraphs:
+                    for r in parrafo.runs:
+                        r.font.size = Pt(tam)
+    return t
 
 
 def _linea(x: dict) -> str:
@@ -136,8 +147,8 @@ def apartado(doc, cuadre: dict | None) -> None:
     if cuadre["no_presentadas"]:
         _p(doc, f"Con saldo en el expediente y no presentadas en las cuentas anuales "
                 f"({len(cuadre['no_presentadas'])}):", tam=9)
-        _tabla(doc, ("Línea", "Ejercicio", "Gesia"),
-               [(_linea(x), x["anio"], euros(x["gesia"])) for x in cuadre["no_presentadas"]])
+        _tabla(doc, ("Línea", "Ejercicio", "Gesia", "Observaciones"),
+               [(_linea(x), x["anio"], euros(x["gesia"]), observaciones(x)) for x in cuadre["no_presentadas"]])
     if cuadre["sin_correspondencia"]:
         _p(doc, f"Líneas de las cuentas anuales sin correspondencia en el expediente "
                 f"({len(cuadre['sin_correspondencia'])}):", tam=9)
@@ -185,14 +196,14 @@ def anexo(doc, cuadre: dict | None) -> None:
     _tabla(doc, ("Línea de Gesia", "Rótulo en el PDF", "Ejercicio", "Cuentas anuales", "Gesia",
                  "Diferencia", "Resultado"),
            [(_linea(x), f"{x['texto']} ({_pagina(x)})", x["anio"], euros(x["pdf"]), euros(x["gesia"]),
-             euros(x["diferencia"]), RESULTADO[x["clase"]]) for x in cuadre["estados"]])
+             euros(x["diferencia"]), RESULTADO[x["clase"]]) for x in cuadre["estados"]], tam=TAM_ANEXO)
     if cuadre["cuadros"]:
         doc.add_heading("Cuadros de la memoria", level=2)
         _tabla(doc, ("Nota", "Cuadro y concepto", "Cierre", "Memoria", "Correspondencia en Gesia", "Gesia",
                      "Diferencia", "Resultado"),
                [(f"{x['nota']} ({_pagina(x)})", f"{x['cuadro']} · {x['concepto']}", x["anio"],
                  euros(x["pdf"]), x.get("referencia", ""), euros(x["gesia"]), euros(x["diferencia"]),
-                 RESULTADO[x["clase"]]) for x in cuadre["cuadros"]])
+                 RESULTADO[x["clase"]]) for x in cuadre["cuadros"]], tam=TAM_ANEXO)
 
 
 def _resta_bien(x: dict, magnitud: bool) -> bool:

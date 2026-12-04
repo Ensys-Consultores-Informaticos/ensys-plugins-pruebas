@@ -121,7 +121,8 @@ def main() -> int:
               [x for x in res["cuadros"] if x["clase"] == DIFERENCIA], _linea_cuadro)
     _imprimir("CON SALDO EN GESIA Y NO PRESENTADAS EN EL PDF — comprueba que no te las has saltado",
               res["no_presentadas"],
-              lambda x: f"  {x['anio']} · {rotulo(x)}: Gesia {euros(x['gesia'])}")
+              lambda x: f"  {x['anio']} · {rotulo(x)}: Gesia {euros(x['gesia'])}"
+                        + (f" [{observaciones(x)}]" if observaciones(x) else ""))
     _imprimir("SIN CORRESPONDENCIA EN GESIA",
               res["sin_correspondencia"],
               lambda x: f"  {x['estado']} {x['anio']} · {x['texto']} (p. {x['pagina']}): PDF {euros(x['pdf'])}")

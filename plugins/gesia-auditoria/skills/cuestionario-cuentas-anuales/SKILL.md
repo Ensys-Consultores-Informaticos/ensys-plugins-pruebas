@@ -194,6 +194,13 @@ carpeta, su tamaño y su fecha de modificación, y pide que confirme cuál. No e
 fecha ni por el tamaño. El que confirme es el que pasas a `--pdf` en el paso 8, y el papel lo
 dice en su ficha.
 
+**Si te indica una carpeta en vez del fichero**, no recorras el árbol entero: la carpeta de un
+expediente acumula los informes de años y años, y listarlos todos cuesta contexto y no ayuda a
+elegir. Lista solo **los PDF de esa carpeta y de sus subcarpetas que sean del ejercicio**: los
+que llevan el año del cierre en el nombre o en el de su carpeta, o se modificaron después del
+cierre. Ofrécelos con nombre, carpeta, tamaño y fecha, y que elija él. Si no hay ninguno, díselo
+y pide el fichero; no amplíes la búsqueda por tu cuenta.
+
 **Lee el PDF directamente, sin convertirlo con ningún script.** La herramienta de lectura
 abre PDFs, y los abre igual de bien cuando son un escaneo — que es el caso normal, no la
 excepción: las cuentas anuales que el auditor archiva son el ejemplar **firmado**, y en
@@ -459,6 +466,11 @@ abras `estructura.json` o `cuentas.json` antes de transcribir.**
   (propiedad industrial, mobiliario) solo si estás seguro de la cuenta: el plan de un cliente no
   tiene por qué seguir el PGC, y entonces la diferencia es de la correspondencia, no de la
   memoria. Medido: los totales de un intangible cuadraban y su detalle por la cuenta del PGC no.
+  **Lo mismo con un componente del coste que el plan del cliente lleva fuera de su grupo**: en
+  una concesionaria, la activación financiera del intangible puede no estar en el grupo 20, y
+  cuadrar el coste contra `["20"]` da una diferencia igual a ese componente en todos los
+  ejercicios. Si una diferencia del cuadro coincide con una de sus filas, cuadra el cuadro por
+  `linea` (el valor neto contra el balance) y quita la cifra por cuentas.
 - **Si no sabes con seguridad qué cuentas recogen una cifra, no la incluyas.** La
   correspondencia que pongas sale en el papel para que el auditor la revise: una dudosa es
   una diferencia falsa.
@@ -490,7 +502,10 @@ Una diferencia que «coincide con el saldo del cliente antes de ajustes» es un 
 que las cuentas anuales no recogen; el mismo ajuste sale en cada subtotal y total que lo
 arrastra. Dos diferencias del mismo importe y signo contrario en un mismo epígrafe salen como
 «se compensa con…»: una partida presentada en otra línea que la de Gesia, con los totales
-cuadrados. **La importancia relativa no filtra nada**: las triviales se marcan y se quedan.
+cuadrados. Si la otra línea es una que el PDF no presenta, la diferencia sale como «es el saldo
+de…» y la no presentada como «su saldo es la diferencia de…»: es el mismo caso. Entre epígrafes
+distintos no se relaciona nada, aunque el importe coincida. **La importancia relativa no filtra
+nada**: las triviales se marcan y se quedan.
 
 Dilo en una línea —«Cuadre hecho: 46 cifras, 3 diferencias, 2 de ellas por un ajuste no
 recogido. Sigo con el cuestionario.»— y sigue. **El cuadre no cambia por sí solo ninguna
@@ -750,9 +765,11 @@ los hubo, van literales. Recuérdale que:
 **Los temporales.** Los volcados de `exportar_consulta` los borra
 `limpiar_exportaciones(procedimiento = "cuestionario-cuentas-anuales")`, y esa es la vía:
 funciona igual en local y en Cowork —lo borra el MCP, que corre en la máquina del usuario— y
-borra lo que él escribió sin que haya que decirle cuál. **Con `procedimiento` borra solo lo de
-este procedimiento**: lo que haya exportado otra conversación con el mismo servidor se queda
-donde está. Si alguno no se deja, lo dice con su ruta.
+borra lo que él escribió sin que haya que decirle cuál. **Con `procedimiento` borra lo de este
+procedimiento y, además, lo abandonado**: lo que cualquier procedimiento exportó hace más de
+12 horas. Lo reciente de otra conversación con el mismo servidor se queda donde está. Si en la
+respuesta salen ficheros de otro procedimiento, son esos abandonados: dilo así al entregar, no
+como un error. Si alguno no se deja, lo dice con su ruta.
 
 El directorio de trabajo va aparte, **borrado desde fuera** —sin haber hecho `cd` a él: si lo
 hiciste, sal antes—:

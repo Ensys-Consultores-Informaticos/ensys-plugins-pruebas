@@ -471,6 +471,38 @@ def casos(tmp: Path):
     yield ("y la que no tiene pareja no", lambda: "compensa" not in _uno(res["estados"], codigo="Activo B)VI.",
                                                                      anio="2025"))
 
+    # la otra mitad sin presentar: el PDF suma en clientes los otros deudores y no presenta la linea
+    junto = cifras()
+    for e in junto["estados"]:
+        if e["codigo"] == "Activo B)II.":
+            e["codigo"] = "Activo B)II.1."
+            e["importes"] = {"2025": 25000, "2024": 19000}
+    rjt = _cuadrar(cifras=junto)
+    yield ("una diferencia igual al saldo de una linea no presentada del mismo epigrafe se relaciona",
+           lambda: _uno(rjt["estados"], codigo="Activo B)II.1.", anio="2025").get("recoge")
+           == "Activo B)II.2. Otros deudores"
+           and _uno(rjt["no_presentadas"], codigo="Activo B)II.2.", anio="2025").get("presentada_en")
+           and "que las cuentas anuales no presentan" in L.observaciones(
+               _uno(rjt["estados"], codigo="Activo B)II.1.", anio="2025"))
+           and "lo presentan en esa línea" in L.observaciones(
+               _uno(rjt["no_presentadas"], codigo="Activo B)II.2.", anio="2024")))
+    yield ("pero no con otro epigrafe: el efectivo no recoge las inversiones a corto del mismo importe",
+           lambda: _uno(res["estados"], codigo="Activo B)VI.", anio="2025")["diferencia"] == 1000
+           and _uno(res["no_presentadas"], codigo="Activo B)V.", anio="2025")["gesia"] == 1000
+           and "recoge" not in _uno(res["estados"], codigo="Activo B)VI.", anio="2025")
+           and "presentada_en" not in _uno(res["no_presentadas"], codigo="Activo B)V.", anio="2025"))
+    yield ("el epigrafe de una linea es su numeral de primer nivel, en el balance y en la PyG",
+           lambda: L.epigrafe("Ingresos B)14.a)1.") == "Ingresos B)14."
+           and L.epigrafe("Ingresos B)14.b)") == "Ingresos B)14."
+           and L.epigrafe("Activo B)III.1.") == "Activo B)III."
+           and L.epigrafe("Pasivo A)A-1)I.") == "Pasivo A)A-1)I."
+           and L.epigrafe("Activo B)II.1. + Activo B)II.2.") == "Activo B)II."
+           and L.epigrafe("Activo TA") == "Activo TA" and L.epigrafe("Ingresos A)") == "Ingresos A)")
+    yield ("el rotulo de una sublinea de la PyG lleva el numeral entero, no solo el ultimo nivel",
+           lambda: L.rotulo({"estado": "PyG", "codigo": "Ingresos B)14.a)1.", "mostrar": "1.",
+                             "concepto": "En empresas del grupo y asociadas"})
+           == "PyG 14.a)1. En empresas del grupo y asociadas")
+
     # lo que el expediente no permite
     yield ("sin el año del ejercicio en curso, no se cuadra",
            lambda: _cuadrar(ejercicios=ejercicios()[1:])["estado"] == "no_realizado")

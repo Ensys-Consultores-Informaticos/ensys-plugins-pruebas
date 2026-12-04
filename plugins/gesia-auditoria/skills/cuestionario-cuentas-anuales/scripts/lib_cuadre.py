@@ -613,8 +613,10 @@ def rotulo_de(filas: list, rotulo_pdf: str = "") -> str:
     refs = []
     for f in filas:
         partes = texto(f.get("CodigoCCAA")).split(" ", 1)
-        ref = texto(f.get("CodigoAMostrar")) if texto(f.get("Estado")) == ESTADO_PYG or len(partes) < 2 \
-            else partes[1]
+        if texto(f.get("Estado")) == ESTADO_PYG:
+            ref = _ref_pyg(f.get("CodigoCCAA"), f.get("CodigoAMostrar"))
+        else:
+            ref = texto(f.get("CodigoAMostrar")) if len(partes) < 2 else partes[1]
         refs.append(ref)
     nombre = texto(rotulo_pdf) or texto(filas[0].get("Concepto"))
     return f"{lado} {nombre} (líneas {' + '.join(refs)})"
@@ -824,25 +826,6 @@ def cuadrar(estructura: list, filas_ejercicios: list, filas_cuentas: list, filas
             observar(item, cliente_lineas(filas) if idx == "1" else None, tol, factor, trivial, unidad)
             lineas.append(item)
 
-    # ── las diferencias que se compensan: clasificacion entre lineas ──
-    # El mismo importe con signo contrario en dos lineas del mismo estado y ejercicio, con los
-    # totales cuadrados, es una partida presentada en otra linea que la de Gesia: medido el
-    # 01/12/2026, los saldos con empresas del grupo presentados en «Otros deudores» y «Otros
-    # acreedores» dieron cuatro parejas exactas. Se dice; no se borra ninguna.
-    # Solo entre lineas del mismo epigrafe -clientes y otros deudores, proveedores y otros
-    # acreedores-: entre lineas cualesquiera, dos diferencias iguales por casualidad se
-    # emparejarian sin serlo.
-    def padre(item: dict) -> str:
-        primero = texto(item.get("codigo")).split(" + ")[0]
-        return re.sub(r"[^.)]+[.)]$", "", primero)
-
-    difs = [x for x in lineas if x["clase"] == DIFERENCIA]
-    for x in difs:
-        pareja = [y for y in difs if y is not x and y["estado"] == x["estado"] and y["anio"] == x["anio"]
-                  and padre(y) == padre(x) and abs(x["diferencia"] + y["diferencia"]) <= tol + 1e-9]
-        if len(pareja) == 1:
-            x["compensa"] = rotulo(pareja[0])
-
     # ── lo que Gesia tiene y el PDF no presenta ──
     no_presentadas = []
     for anio in anios_pdf:
@@ -860,6 +843,39 @@ def cuadrar(estructura: list, filas_ejercicios: list, filas_cuentas: list, filas
                 continue
             no_presentadas.append({"estado": estado, "codigo": cod, "mostrar": texto(h.get("CodigoAMostrar")),
                                    "concepto": texto(h.get("Concepto")), "anio": anio, "gesia": v})
+
+    # ── las diferencias que se compensan: clasificacion entre lineas ──
+    # El mismo importe con signo contrario en dos lineas del mismo estado y ejercicio, con los
+    # totales cuadrados, es una partida presentada en otra linea que la de Gesia: medido el
+    # 01/12/2026, los saldos con empresas del grupo presentados en «Otros deudores» y «Otros
+    # acreedores» dieron cuatro parejas exactas. Se dice; no se borra ninguna.
+    # Solo dentro del mismo epigrafe -clientes y otros deudores, proveedores y otros
+    # acreedores-: entre lineas cualesquiera, dos diferencias iguales por casualidad se
+    # emparejarian sin serlo. Y solo si la pareja es unica.
+    def misma(x: dict, y: dict) -> bool:
+        return (y["estado"] == x["estado"] and y["anio"] == x["anio"]
+                and epigrafe(y.get("codigo")) == epigrafe(x.get("codigo")))
+
+    difs = [x for x in lineas if x["clase"] == DIFERENCIA]
+    for x in difs:
+        pareja = [y for y in difs if y is not x and misma(x, y)
+                  and abs(x["diferencia"] + y["diferencia"]) <= tol + 1e-9]
+        if len(pareja) == 1:
+            x["compensa"] = rotulo(pareja[0])
+
+    # La misma partida cuando Gesia la tiene en una linea que el PDF no presenta: la otra mitad
+    # de la pareja no sale como diferencia sino entre las no presentadas, y la diferencia de la
+    # linea del PDF es exactamente el saldo de esa (registro del 04/12/2026, en los ingresos
+    # financieros). Mismo epigrafe y pareja unica por los dos lados.
+    def recoge(x: dict, n: dict) -> bool:
+        return misma(x, n) and abs(x["diferencia"] - n["gesia"]) <= tol + 1e-9
+
+    libres = [x for x in difs if not x.get("compensa")]
+    for n in no_presentadas:
+        cand = [x for x in libres if recoge(x, n)]
+        if len(cand) == 1 and sum(1 for m in no_presentadas if recoge(cand[0], m)) == 1:
+            cand[0]["recoge"] = rotulo(n)
+            n["presentada_en"] = rotulo(cand[0])
 
     # ── los cuadros de la memoria ──
     cuadros = []
@@ -925,6 +941,23 @@ def cuadrar(estructura: list, filas_ejercicios: list, filas_cuentas: list, filas
                 "no_presentadas": len(no_presentadas), "sin_correspondencia": len(sin_corr)}}
 
 
+def _ref_pyg(codigo, mostrar) -> str:
+    """El numeral de una linea de la PyG: «14.a)1.» de «Ingresos B)14.a)1.». CodigoAMostrar solo
+    trae el ultimo nivel («1.»), que se repite en 14.a), 14.b) y 15.: un «PyG 1. De terceros»
+    no dice de que epigrafe es. Si el codigo no tiene esa forma, CodigoAMostrar."""
+    m = re.match(r"^\S+ [A-Z]\)(\d+\..*)$", texto(codigo))
+    return m.group(1) if m else texto(mostrar)
+
+
+def epigrafe(codigo) -> str:
+    """El epigrafe de una linea: «Ingresos B)14.» de «Ingresos B)14.a)1.», «Activo B)III.» de
+    «Activo B)III.1.». Si el codigo suma varias, el de la primera; sin esa forma -masas, totales,
+    cabeceras-, el codigo entero, que solo se empareja consigo mismo."""
+    primero = texto(codigo).split(" + ")[0]
+    m = re.match(r"^(.+?\)[^.)]+\.)", primero)
+    return m.group(1) if m else primero
+
+
 def rotulo(item: dict) -> str:
     """«Activo A)II. Inmovilizado material», «PyG 4. Aprovisionamientos».
 
@@ -936,8 +969,10 @@ def rotulo(item: dict) -> str:
         return texto(item["rotulo"])
     concepto, estado = texto(item.get("concepto")), texto(item.get("estado"))
     partes = texto(item.get("codigo")).split(" ", 1)
-    if estado == ESTADO_PYG or len(partes) < 2:
-        lado, ref = (ESTADO_PYG if estado == ESTADO_PYG else partes[0]), texto(item.get("mostrar"))
+    if estado == ESTADO_PYG:
+        lado, ref = ESTADO_PYG, _ref_pyg(item.get("codigo"), item.get("mostrar"))
+    elif len(partes) < 2:
+        lado, ref = partes[0], texto(item.get("mostrar"))
     else:
         lado, ref = partes
     if concepto.upper().startswith("TOTAL"):
@@ -955,6 +990,12 @@ def observaciones(item: dict) -> str:
     if item.get("compensa"):
         partes.append("se compensa con «" + item["compensa"] + "», la misma cifra con signo contrario: "
                       "una partida presentada en otra línea que la de Gesia")
+    if item.get("recoge"):
+        partes.append("es el saldo de «" + item["recoge"] + "», que las cuentas anuales no presentan: "
+                      "una partida presentada en otra línea que la de Gesia")
+    if item.get("presentada_en"):
+        partes.append("su saldo es la diferencia de «" + item["presentada_en"] + "»: las cuentas "
+                      "anuales lo presentan en esa línea")
     if item.get("coincide_cliente"):
         partes.append("coincide con el saldo del cliente antes de ajustes ("
                       + euros(item.get("cliente")) + "): las cuentas anuales no recogen los ajustes "

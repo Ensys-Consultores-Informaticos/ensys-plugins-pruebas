@@ -30,7 +30,7 @@ sys.path.insert(0, str(AQUI))
 
 from lib_cuestionario import salida_utf8                   # noqa: E402
 from lib_uso_ia import EFECTO, REVISION, TITULO, VERIFICACION, VERIFICADO  # noqa: E402
-from papel_cuadre import TITULO_ANEXO as ANEXO              # noqa: E402
+from papel_cuadre import TAM_ANEXO, TITULO_ANEXO as ANEXO   # noqa: E402
 from generar_papel import TITULO_COMPARACION                # noqa: E402
 
 
@@ -161,6 +161,17 @@ def filas_tabla_con(ruta, cabecera0: str) -> int:
         if t.rows and t.rows[0].cells[0].text == cabecera0:
             return len(t.rows) - 1
     return -1
+
+
+def tamanos_tabla(ruta, cabecera0: str, columnas: int | None = None) -> set:
+    """Los tamaños de letra, en puntos, de la primera tabla que empieza por `cabecera0`."""
+    import docx
+
+    for t in docx.Document(str(ruta)).tables:
+        if t.rows and t.rows[0].cells[0].text == cabecera0 and columnas in (None, len(t.columns)):
+            return {r.font.size.pt if r.font.size else None for row in t.rows for c in row.cells
+                    for p in c.paragraphs for r in p.runs}
+    return set()
 
 
 def textos_runs(ruta) -> list:
@@ -303,6 +314,9 @@ def casos(tmp: Path):
            lambda: encabezados(papel).index("Alcance y limitaciones")
            < encabezados(papel).index(ANEXO) < encabezados(papel).index(TITULO)
            and filas_tabla_con(papel, "Línea de Gesia") == _cuadre_bien(bien)["resumen"]["estados"]["comparadas"])
+    yield (f"las tablas del anexo van a {TAM_ANEXO} puntos, cabecera incluida",
+           lambda: tamanos_tabla(papel, "Línea de Gesia") == {TAM_ANEXO}
+           and tamanos_tabla(papel, "Nota", columnas=8) == {TAM_ANEXO})
     yield ("la ficha resume el cuadre",
            lambda: _ficha(papel).get("Cuadre con el expediente", "").startswith("Diferencias en los estados: 14;"))
     yield ("las limitaciones dicen que las cifras las transcribio la herramienta",
