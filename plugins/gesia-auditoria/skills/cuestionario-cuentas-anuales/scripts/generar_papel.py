@@ -94,13 +94,18 @@ NUMERACION_PAGINAS = ("Las del fichero PDF, contando su primera página como la 
 # Como se leyo el PDF, que lo dice quien llama. El caso normal es el escaneo firmado, que
 # solo se lee como imagen; pero hay cuentas que llegan como exportacion de Word, con texto
 # extraible, y alguna bilingüe a dos columnas, donde se lee la del idioma del cuestionario.
-# Son tres lecturas distintas y el revisor tiene que saber cual se hizo para saber que mirar
+# Son lecturas distintas y el revisor tiene que saber cual se hizo para saber que mirar
 # (registro del 04/12/2026). Frases fijas: el modelo elige el metodo, no lo redacta.
+# La cuarta, «ocr», es el escaneo al que la multifuncion le pasa OCR: trae texto, pero con las
+# cifras alteradas, asi que el texto sirve para la narrativa y las cifras se leen en la imagen.
+# Ninguna de las tres primeras lo describia (segundo registro del 05/12/2026).
 LECTURA_PDF = {
     "imagen": "Como imagen, página a página",
     "texto": "Por su texto extraíble, que el PDF tiene",
     "columna": ("Por su texto extraíble: el PDF va a dos columnas en dos idiomas, y se ha leído la "
                 "del idioma del cuestionario, con las tablas a ancho completo"),
+    "ocr": ("Como imagen para las cifras de los estados y de los cuadros de la memoria, y por su "
+            "capa de texto OCR para la narrativa: el PDF es un escaneo con OCR"),
 }
 
 # Lo que el equipo deberia contrastar. Describe, no dictamina: el alcance es suyo.
@@ -385,7 +390,8 @@ def main() -> int:
     p.add_argument("--pdf", required=True,
                    help="el PDF de las cuentas anuales leido, tal como lo confirmo el usuario")
     p.add_argument("--lectura-pdf", required=True, choices=sorted(LECTURA_PDF),
-                   help="como se leyo el PDF: imagen (escaneo), texto, o columna (bilingüe)")
+                   help="como se leyo el PDF: imagen (escaneo), texto, columna (bilingüe) "
+                        "u ocr (escaneo con capa de texto OCR)")
     p.add_argument("--cuadre", help="el cuadre.json de cuadrar_ccaa.py: el apartado «Incorrecciones»")
     # Cuando el cuestionario ya estaba contestado y el auditor elige «rehacer y comparar»: la
     # seccion la escribe el script, para que el papel no se retoque a mano antes de sellarlo

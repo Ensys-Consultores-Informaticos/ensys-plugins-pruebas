@@ -121,9 +121,20 @@ decirte dónde está. **Pídelo con una pregunta de opciones**<!-- solo-cowork -
 mensaje en el chat**: un mensaje suelto no detiene nada, se pierde entre los avances que vienen
 detrás y el auditor no lo contesta (registro del 04/12/2026: hubo que pedirlo dos veces). Si el
 entorno no tiene preguntas de opciones, pídelo y **espera la respuesta** antes de seguir.
-**No lo busques tú**: ni en las tablas de Gesia ni recorriendo la carpeta del expediente. El PDF
-lo tiene el auditor, y buscarlo tarda y no aporta nada (medido: el modelo se ponía a buscarlo en
-Gesia antes de pedirlo). En el paso 3 se confirma.
+**No lo busques en las tablas de Gesia ni recorras la carpeta del expediente**: el PDF lo tiene
+el auditor, y buscarlo así tarda y no aporta nada (medido: el modelo se ponía a buscarlo en Gesia
+antes de pedirlo). **Lo que sí se hace, si la carpeta del expediente ya está accesible**<!-- solo-cowork:alt=, --> —en
+Cowork, conectada: compruébalo antes de preguntar, como dice el final de este paso—,<!-- /solo-cowork --> **es una sola
+búsqueda por nombre**, la del primer tiempo del paso 3, para llevar lo que salga a esa misma
+pregunta:
+
+- **De uno a tres candidatos**: cada uno es una opción, con su nombre, carpeta, tamaño y fecha,
+  junto a «lo subo a la conversación»; otra ruta va en el hueco para escribirla. **Aunque salga
+  uno solo, elige él**: un borrador o las cuentas del año anterior tienen el mismo nombre.
+- **Más de tres, o ninguno**: la pregunta va sin candidatos; si son más, dile cuántos hay.
+
+Ahorra una vuelta: en el segundo registro del 05/12/2026, de unos quinientos PDF el filtro dejó
+tres y el auditor eligió a la primera. En el paso 3 se confirma.
 
 **El perfil va lo primero**: marca el comienzo del procedimiento, y desde ahí el MCP lleva
 la cuenta de lo que se facilita a la herramienta, que es lo que el papel de trabajo dirá en su
@@ -148,7 +159,7 @@ cada `configurar` cambia el expediente y el perfil de todas, y lo que una export
 acabar en el papel de la otra sin que nada lo avise.
 
 **Si avisa de «otro MCP de Gesia en marcha desde otra instalación»**, díselo al auditor **en ese
-momento**, en una línea y con la carpeta que nombra, no al entregar (registro del 05/12/2026: se
+momento**, en una línea y con la carpeta que nombra, no al entregar (primer registro del 05/12/2026: se
 dijo al final). Lo que hagas después depende de esa carpeta:
 
 - **De otra aplicación** —una carpeta `.codex`, que es ChatGPT, cuando trabajas en Claude, o una
@@ -207,7 +218,8 @@ pídele la referencia al usuario**. No elijas tú.
 cuál es, vuelve a pedírselo —puede subirlo o indicarte dónde está— **aunque veas un candidato obvio en la
 carpeta del expediente**: un borrador sin firmar, las cuentas del ejercicio anterior o una
 versión reformulada tienen el mismo aspecto, y contestar contra el documento equivocado da un
-cuestionario entero que parece bueno.
+cuestionario entero que parece bueno. Si lo eligió entre los candidatos del paso 1, ese es: no
+se le vuelve a preguntar.
 
 **Si hay más de una copia** —o más de un PDF que pueda serlo—, lístalas con su nombre, su
 carpeta, su tamaño y su fecha de modificación, y pide que confirme cuál. No elijas tú por la
@@ -222,13 +234,18 @@ listar:**
 
 1. **Primero por el nombre**: los PDF de esa carpeta y sus subcarpetas cuyo nombre, o el de su
    carpeta, lleva `ccaa`, `cuentas`, `anuales`, `memoria` o `formul`, sin distinguir mayúsculas.
-   Casi siempre basta (registro del 05/12/2026: de unos 450 PDF, el filtro por nombre dejó cinco).
+   Casi siempre basta (primer registro del 05/12/2026: de unos 450 PDF, el filtro por nombre
+   dejó cinco).
 2. **Solo si eso no da nada**, los del ejercicio: los que llevan el año del cierre en el nombre o
    en el de su carpeta, o se modificaron después del cierre.
 
 Ofrece los candidatos con nombre, carpeta, tamaño y fecha, y que elija él. Si salen más de diez,
 no los listes: dile cuántos son y pídele el nombre o la subcarpeta. Si no hay ninguno, díselo y
 pide el fichero; no amplíes la búsqueda por tu cuenta.
+
+**Si el primer tiempo ya lo hiciste en el paso 1 sobre esa misma carpeta, no lo repitas**: usa
+lo que dio —los que pasaban de tres se listan ahora, si no son más de diez— y, si no dio nada,
+pasa al segundo.
 
 **Lee el PDF directamente: el skill no trae ningún script para convertirlo.** La herramienta de lectura
 abre PDFs, y los abre igual de bien cuando son un escaneo — que es el caso normal, no la
@@ -245,8 +262,22 @@ se leyó para saber qué mirar.
 | El PDF | Cómo se reconoce | Cómo se lee | `--lectura-pdf` |
 |---|---|---|---|
 | **Escaneo** (lo normal: el ejemplar firmado) | no tiene texto extraíble | con la herramienta de lectura, como imagen, en tramos de 20 páginas | `imagen` |
-| **Con texto, en un idioma** (exportado de Word o similar) | `pdftotext -l 2` devuelve texto legible | extrayendo el texto con `pdftotext -layout`, que da las cifras exactas y cuesta menos que la imagen; o como imagen, si lo prefieres | `texto` (o `imagen`) |
+| **Escaneo con capa OCR** (la multifunción le pasa OCR al escanear) | `pdftotext` devuelve texto, pero las cifras salen alteradas: espacios dentro del número, letras o paréntesis por dígitos (`12, 345. 678, 9(`), el último dígito de una columna cortado. `pdfinfo` suele dar como `Creator` o `Producer` la multifunción o el programa de escaneo | el texto, para la narrativa de la memoria y para localizar las páginas; **las cifras de los estados y de los cuadros, desde la imagen de la página**, nunca del texto. Si además va a dos columnas en dos idiomas, el texto de la columna del cuestionario, como en la última fila | `ocr` |
+| **Con texto, en un idioma** (exportado de Word o similar) | `pdftotext -l 2` devuelve texto legible, con las cifras limpias | extrayendo el texto con `pdftotext -layout`, que da las cifras exactas y cuesta menos que la imagen; o como imagen, si lo prefieres | `texto` (o `imagen`) |
 | **Con texto, bilingüe a dos columnas** | la extracción sale con los dos idiomas en paralelo o entrelazados | el texto corrido, solo la columna en castellano —el idioma del cuestionario—, recortando la página (`pdftotext -layout -x … -W …`, con el ancho que da `pdfinfo`); **las páginas con tablas, a ancho completo** | `columna` |
+
+**Antes de leer cifras del texto, mira dos o tres del balance**: si alguna sale con espacios o
+caracteres raros, es un escaneo con OCR y las cifras van desde la imagen. Un dígito mal leído no
+se ve en el texto, que parece bueno: aparece en el cuadre del paso 5 bis como una diferencia de
+céntimos, y se resuelve releyendo esa cifra en la imagen (segundo registro del 05/12/2026).
+
+**La extracción de texto va a `$TRABAJO/pdf/`**, nunca a la carpeta personal ni a la del
+expediente: es el texto íntegro de las cuentas, página a página, y lo que queda fuera del
+directorio de trabajo no lo borra nadie (segundo registro del 05/12/2026: se dejó en la carpeta
+personal del equipo y hubo que borrarlo a mano).<!-- solo-cowork --> En Cowork, si `pdftotext`
+corre en el equipo del auditor (`device_bash`) —el PDF está allí y `$TRABAJO`, en el sandbox—,
+crea allí un directorio propio en la carpeta temporal, `mktemp -d "${TMPDIR:-/tmp}/ccaa-XXXX"`,
+**anota su ruta** como la de `$TRABAJO` y extrae dentro: el paso 9 lo borra con ella.<!-- /solo-cowork -->
 
 En el bilingüe, **el recorte parte las tablas que ocupan todo el ancho** —balance, pérdidas y
 ganancias, cambios en el patrimonio neto, flujos de efectivo y los cuadros de la memoria— y se
@@ -445,7 +476,7 @@ este cuestionario, la pregunta de qué hacer con ellos va ahora, junto a la del 
 paso 7. Mira la carpeta en este momento<!-- solo-cowork --> —en Cowork, con `device_list_dir`; en
 local, en el disco—<!-- /solo-cowork -->; las opciones están en el paso 7. Si se pregunta al
 final, lo largo del procedimiento se queda esperando una respuesta que el auditor no ve porque
-ya se ha ido: en el registro del 05/12/2026 la pregunta de los nombres llegó cuando el
+ya se ha ido: en el primer registro del 05/12/2026 la pregunta de los nombres llegó cuando el
 cuestionario ya estaba contestado y la respuesta tardó 25 horas, y en ese tiempo el MCP se
 reinició y el apartado de uso de IA se quedó sin constancia de lo facilitado (paso 9). Con todas
 las preguntas al principio, lo que sigue corre de un tirón.
@@ -741,7 +772,7 @@ según lo que haya:
 
 Ni los sobrescribas sin preguntar ni inventes otro sufijo: al repetir un procedimiento el mismo
 día, una ejecución pisó el papel y otra improvisó el nombre (registro del 21/10/2026), y un
-segundo rehecho el mismo día obligó a preguntar con opciones que el skill no tenía (registro del
+segundo rehecho el mismo día obligó a preguntar con opciones que el skill no tenía (primer registro del
 05/12/2026). Los nombres elegidos son los de todo lo que sigue —el `--xlsx` del paso 8<!-- solo-cowork -->, la
 bajada al expediente<!-- /solo-cowork --> y el sello—.
 
@@ -749,7 +780,7 @@ bajada al expediente<!-- /solo-cowork --> y el sello—.
 sobre un fichero que existe lo rechaza diciendo que esta conversación no ha leído su versión
 actual. **Súbelo entonces con `device_stage_files`** —el que se va a sustituir, por su nombre—,
 que devuelve su `mtimeMs`, y repite el commit con ese valor como `expectedMtimeMs`. Así se
-sustituyó la pareja en el registro del 05/12/2026, sin `force`. **`force` solo si eso también
+sustituyó la pareja en el primer registro del 05/12/2026, sin `force`. **`force` solo si eso también
 falla**, y díselo al auditor. Esas copias subidas quedan en el sandbox: el paso 9 dice qué hacer
 con ellas.<!-- /solo-cowork -->
 
@@ -795,7 +826,7 @@ python "$SKILL/scripts/generar_papel.py" \
     --cliente "<razón social>" --cierre "<fecha de cierre>" \
     --xlsx "<el Excel que acaba de escribir el paso 7>" \
     --pdf "<el PDF confirmado en el paso 3, con su ruta en el equipo del auditor>" \
-    --lectura-pdf <imagen | texto | columna> \
+    --lectura-pdf <imagen | ocr | texto | columna> \
     --cuadre "$TRABAJO/cuadre.json" \
     --salida "<expediente>/AsistenteIA/CuestionarioCuentasAnuales/revision_memoria_<CLIENTE>_<EJERCICIO>.docx"
 ```
@@ -837,9 +868,11 @@ toca, porque lo lee el importador de Gesia y una hoja de más podría romper la 
   y sin él el script para con salida `2`. El MCP no lo ve, así que el apartado de uso de IA lo
   declara además como información facilitada en claro.
 - **`--lectura-pdf`** es obligatorio: cómo leíste el PDF, según la tabla del paso 3 —`imagen`,
-  `texto` o `columna`—. El papel lo dice en la ficha con una frase fija. Si lo leíste de dos
+  `ocr`, `texto` o `columna`—. El papel lo dice en la ficha con una frase fija. Si lo leíste de dos
   formas, el que corresponda a la mayor parte del documento: unas páginas vistas como imagen para
-  comprobar la portada o el balance no cambian que se leyera por el texto.
+  comprobar la portada o el balance no cambian que se leyera por el texto. **Un escaneo con OCR
+  es `ocr` aunque vaya a dos columnas**: lo que el revisor tiene que saber es que las cifras salen
+  de la imagen.
 
 Las comprobaciones de la herramienta se calculan sobre lo que lleva el papel, y el script las
 imprime al acabar. **Hay dos clases, y solo una se arregla regenerando:**
@@ -881,7 +914,7 @@ datos —`contexto_expediente`, las consultas, las exportaciones—, no es un se
 dice que la aplicación no tiene constancia de lo facilitado, que o no se sirvió nada o el MCP se
 reinició a mitad, y remite a `AsistenteIA\RegistroEmision.jsonl`, donde constan las
 exportaciones pero no las consultas. **Díselo al auditor así, como una carencia del papel**: el
-apartado de uso de IA no lista lo que se le dio a la herramienta. Pasó en el registro del
+apartado de uso de IA no lista lo que se le dio a la herramienta. Pasó en el primer registro del
 05/12/2026, con 25 horas de pausa entre la última pregunta y la entrega.
 
 **Si en algún momento el MCP avisó de otra conversación con otro expediente o perfil en el
@@ -925,13 +958,17 @@ rm -rf "<!-- solo-cowork:alt=<TRABAJO> --><la ruta que anotaste al crearlo, lite
 entorno no conserva variables, `"$TRABAJO"` llega vacío, y el control de seguridad del entorno
 bloquea un `rm -rf` sobre una expansión como `"$(cat …)"` (registro del 21/10/2026).
 
+**Si extrajiste el texto del PDF en el equipo del auditor** (paso 3), su directorio se borra
+igual, con `device_bash` y su ruta anotada, literal. En el segundo registro del 05/12/2026 se dejó
+borrar.
+
 <!-- /solo-cowork -->**Y cuenta con que en Cowork no te dejen**: el puente no tiene permiso de borrado
 en el equipo del usuario (comprobado el 25/08/2026). Por eso los volcados van a la
 carpeta temporal del sistema y **nunca a `AsistenteIA`**, donde solo debe quedar
 el entregable. Si el borrado falla, di las rutas exactas de lo que queda.
 
 <!-- solo-cowork -->**Y en Cowork quedan además copias en el sandbox**, con datos del cliente, que ni
-`limpiar_exportaciones` ni el `rm -rf` de arriba tocan (registro del 05/12/2026):
+`limpiar_exportaciones` ni el `rm -rf` de arriba tocan (primer registro del 05/12/2026):
 
 - en `/mnt/user-data/uploads/<carpeta conectada>/`, lo que subiste con `device_stage_files`: las
   exportaciones de `_tmp_cowork`, el PDF si lo leíste desde ahí, y los ficheros del expediente
@@ -940,9 +977,10 @@ el entregable. Si el borrado falla, di las rutas exactas de lo que queda.
 
 Bórralos **por su nombre**, uno a uno —nunca la carpeta entera ni con comodín: en `uploads` puede
 haber cosas que subió el auditor—, **después** de que `device_commit_files` haya devuelto los dos
-ficheros en `written`. Lo de `uploads` suele ser de solo lectura: si no se deja, **dile al auditor
-qué queda y dónde**, con las rutas, como lo que es —copias dentro del entorno de esta
-conversación, no en su equipo—. No lo des por limpio sin haberlo intentado.
+ficheros en `written`. Lo de `uploads` no siempre se deja —en el segundo registro del 05/12/2026
+se dejó, lo de `uploads` y lo de `outputs`—: si no, **dile al auditor qué queda y dónde**, con las
+rutas, como lo que es —copias dentro del entorno de esta conversación, no en su equipo—. No lo des
+por limpio sin haberlo intentado.
 
 <!-- /solo-cowork -->
 
@@ -975,6 +1013,7 @@ archivo del encargo. El papel de trabajo ya lo recoge, pero tenlo presente al ex
 | El usuario no ha dicho qué PDF leer, o hay varias copias | se le pregunta, con la lista de copias (nombre, carpeta, tamaño, fecha); no se elige por él |
 | La razón social no sale en el texto extraído del PDF | se mira en la imagen de la portada y las cabeceras (suele ser un logotipo); solo si tampoco está ahí, se pregunta |
 | El PDF tiene texto, o es bilingüe a dos columnas | se lee por el texto —en el bilingüe, la columna del idioma del cuestionario y las tablas a ancho completo— y el papel lo dice (`--lectura-pdf`) |
+| El PDF es un escaneo con capa OCR: tiene texto, pero las cifras salen alteradas | la narrativa, por el texto; las cifras de los estados y de los cuadros, desde la imagen; `--lectura-pdf ocr` |
 | No sale ningún `CodigoGuia` para la referencia | **para**: el cuestionario no tiene contenido en el expediente |
 | `cuadrar_ccaa.py` sale con `3` | la transcripción tiene un error que el script nombra: se corrige y se repite |
 | `cuadrar_ccaa.py` sale con `2` (balance de Gesia descuadrado, estados sin recalcular, ajustes sin aprobar en el saldo) | se le dice al auditor con el motivo, se sigue con el cuestionario, y el papel dice por qué no hay cuadre |

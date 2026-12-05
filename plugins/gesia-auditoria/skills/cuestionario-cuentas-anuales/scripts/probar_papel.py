@@ -309,11 +309,24 @@ def casos(tmp: Path):
            lambda: sb.returncode == 0
            and "dos columnas en dos idiomas" in _ficha(papel_bil).get("Cómo se ha leído el PDF", ""))
 
+    # Un escaneo con capa OCR: las cifras desde la imagen y la narrativa por el texto, y el
+    # papel lo dice en la ficha y en el alcance (segundo registro del 05/12/2026)
+    ocr = tmp / "ocr"
+    ocr.mkdir()
+    (_, so), _, papel_ocr = _generar(ocr, BUENAS, lectura="ocr")
+    yield ("con --lectura-pdf ocr, la ficha dice que las cifras se leyeron en la imagen",
+           lambda: so.returncode == 0
+           and _ficha(papel_ocr).get("Cómo se ha leído el PDF", "").startswith(
+               "Como imagen para las cifras")
+           and "escaneo con OCR" in _ficha(papel_ocr).get("Cómo se ha leído el PDF", ""))
+    yield ("y el alcance del uso de IA lo dice con la misma frase",
+           lambda: "leídas como imagen para las cifras de los estados" in texto_tablas(papel_ocr))
+
     # Sin PDF, o sin decir como se leyo, no hay papel: tiene que decirlo siempre
     for i, (nombre, pdf, lectura) in enumerate((
             ("sin --pdf", None, "imagen"), ("con --pdf vacio", "  ", "imagen"),
             ("sin --lectura-pdf", PDF_PRUEBA, None),
-            ("con un metodo de lectura que no existe", PDF_PRUEBA, "ocr"))):
+            ("con un metodo de lectura que no existe", PDF_PRUEBA, "a ojo"))):
         carpeta = tmp / ("pdf_" + str(i))
         carpeta.mkdir()
         (_, sp), _, papel_sp = _generar(carpeta, BUENAS, pdf=pdf, lectura=lectura)
