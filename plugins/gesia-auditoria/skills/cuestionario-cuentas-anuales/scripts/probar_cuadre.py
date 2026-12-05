@@ -598,6 +598,25 @@ def casos(tmp: Path):
     pn, _ = ejecutar(nr, ir_t="")
     yield ("sin --ir-t: salida 1, por el aviso", lambda: pn.returncode == 1 and "AVISOS" in pn.stdout)
 
+    # Con la pantalla cerrada antes de tiempo (`| head`): el cuadre se escribe, sale con su codigo
+    # de siempre y sin traceback (registro del 05/12/2026). La tuberia se cierra antes de que el
+    # script escriba nada, asi que la primera escritura falla seguro.
+    tub = tmp / "tuberia"
+    tub.mkdir()
+    r = escribir_fixture(tub, None)
+    orden = [sys.executable, "-I", str(AQUI / "cuadrar_ccaa.py")]
+    for k in ("estructura", "ejercicios", "cuentas", "ajustes", "cifras"):
+        orden += ["--" + k, str(r[k])]
+    orden += ["--ir-t", "10000", "--salida", str(tub / "cuadre.json")]
+    pt = subprocess.Popen(orden, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=tempfile.gettempdir(),
+                          env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    pt.stdout.close()
+    err_t = pt.stderr.read().decode("utf-8", "replace")
+    pt.wait()
+    # sin el arreglo: salida 120 y «OSError: [Errno 22]» en Windows, BrokenPipeError en Linux
+    yield ("con la tuberia cerrada (| head): cuadre escrito, salida 0 y sin error",
+           lambda: pt.returncode == 0 and (tub / "cuadre.json").exists() and "Error" not in err_t)
+
 
 def main() -> int:
     salida_utf8()

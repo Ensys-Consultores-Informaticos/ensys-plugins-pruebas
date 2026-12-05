@@ -147,6 +147,19 @@ cual y **no sigas hasta que confirme**. Las conversaciones abiertas a la vez com
 cada `configurar` cambia el expediente y el perfil de todas, y lo que una exporta o sella puede
 acabar en el papel de la otra sin que nada lo avise.
 
+**Si avisa de «otro MCP de Gesia en marcha desde otra instalación»**, díselo al auditor **en ese
+momento**, en una línea y con la carpeta que nombra, no al entregar (registro del 05/12/2026: se
+dijo al final). Lo que hagas después depende de esa carpeta:
+
+- **De otra aplicación** —una carpeta `.codex`, que es ChatGPT, cuando trabajas en Claude, o una
+  de Claude cuando trabajas en ChatGPT—: cada aplicación habla con su propio MCP, así que aquí
+  contesta este, y `version_plugin` de `configurar` dice cuál es. **No obliga a parar**: avisa y
+  sigue. Lo que comparten es el servidor API de Gesia; que el auditor no trabaje a la vez en las
+  dos. El aviso dice «no se sabe cuál contesta», y en este caso no es así.
+- **De esta misma aplicación** —dos instalaciones de la misma, típicamente el plugin de producción
+  y el de pruebas—: los dos ofrecen las mismas herramientas y no se sabe cuál contesta cada
+  llamada. **Para** hasta que el auditor deje uno solo.
+
 <!-- solo-cowork -->**En Cowork, mira ya qué carpetas tiene conectadas la sesión** (`device_list_dir`).
 Este skill necesita dos: **la que contiene el expediente** —la carpeta del `gs3_file` que devuelve
 `configurar`, donde se escriben los dos ficheros y suele estar el PDF— y **la de la exportación
@@ -182,8 +195,11 @@ pídele la referencia al usuario**. No elijas tú.
 >    **Nunca fijes el código**: localiza por tipo, título y `Disponible`.
 > 2. **Puede haber más de un `CCC` con `Disponible = True`.** En un expediente real
 >    salían dos: la revisión de la memoria (154 filas) y una «Revisión de las cuentas
->    anuales» de 23. Si la consulta devuelve varias, **pregunta cuál**, o dilo y
->    quédate con la de más filas; lo que no vale es coger la primera en silencio.
+>    anuales» de 23. Si la consulta devuelve varias, **pregunta cuál**, o quédate con la de
+>    más filas y **dilo en ese momento**, en una línea —«hay dos cuestionarios activos;
+>    trabajo sobre el de la memoria, `<referencia>`, que es el que tiene las preguntas»—, no al
+>    entregar: si no es el que quería, lo corrige antes de que se conteste nada. Lo que no vale
+>    es coger la primera en silencio.
 
 ### Paso 3 — Confirmar y preparar las cuentas anuales
 
@@ -198,12 +214,21 @@ carpeta, su tamaño y su fecha de modificación, y pide que confirme cuál. No e
 fecha ni por el tamaño. El que confirme es el que pasas a `--pdf` en el paso 8, y el papel lo
 dice en su ficha.
 
-**Si te indica una carpeta en vez del fichero**, no recorras el árbol entero: la carpeta de un
-expediente acumula los informes de años y años, y listarlos todos cuesta contexto y no ayuda a
-elegir. Lista solo **los PDF de esa carpeta y de sus subcarpetas que sean del ejercicio**: los
-que llevan el año del cierre en el nombre o en el de su carpeta, o se modificaron después del
-cierre. Ofrécelos con nombre, carpeta, tamaño y fecha, y que elija él. Si no hay ninguno, díselo
-y pide el fichero; no amplíes la búsqueda por tu cuenta.
+**Si te indica una carpeta en vez del fichero** —o contesta «está por ahí», que es la carpeta del
+expediente—, no recorras el árbol entero ni vuelques la lista: la carpeta de un expediente
+acumula cientos de PDF —facturas, seguros sociales, actas, informes de años anteriores— y
+listarlos todos cuesta contexto y no ayuda a elegir. **Busca en dos tiempos, y cuenta antes de
+listar:**
+
+1. **Primero por el nombre**: los PDF de esa carpeta y sus subcarpetas cuyo nombre, o el de su
+   carpeta, lleva `ccaa`, `cuentas`, `anuales`, `memoria` o `formul`, sin distinguir mayúsculas.
+   Casi siempre basta (registro del 05/12/2026: de unos 450 PDF, el filtro por nombre dejó cinco).
+2. **Solo si eso no da nada**, los del ejercicio: los que llevan el año del cierre en el nombre o
+   en el de su carpeta, o se modificaron después del cierre.
+
+Ofrece los candidatos con nombre, carpeta, tamaño y fecha, y que elija él. Si salen más de diez,
+no los listes: dile cuántos son y pídele el nombre o la subcarpeta. Si no hay ninguno, díselo y
+pide el fichero; no amplíes la búsqueda por tu cuenta.
 
 **Lee el PDF directamente: el skill no trae ningún script para convertirlo.** La herramienta de lectura
 abre PDFs, y los abre igual de bien cuando son un escaneo — que es el caso normal, no la
@@ -415,6 +440,16 @@ quiere**:
 Con «rehacer», que la revisión sea a ciegas no es un detalle: si la respuesta previa está a la
 vista, la propuesta se arrima a ella y la comparación deja de medir nada.
 
+**Y si en `<expediente>\AsistenteIA\CuestionarioCuentasAnuales\` ya hay un Excel o un papel de
+este cuestionario, la pregunta de qué hacer con ellos va ahora, junto a la del C12**, no en el
+paso 7. Mira la carpeta en este momento<!-- solo-cowork --> —en Cowork, con `device_list_dir`; en
+local, en el disco—<!-- /solo-cowork -->; las opciones están en el paso 7. Si se pregunta al
+final, lo largo del procedimiento se queda esperando una respuesta que el auditor no ve porque
+ya se ha ido: en el registro del 05/12/2026 la pregunta de los nombres llegó cuando el
+cuestionario ya estaba contestado y la respuesta tardó 25 horas, y en ese tiempo el MCP se
+reinició y el apartado de uso de IA se quedó sin constancia de lo facilitado (paso 9). Con todas
+las preguntas al principio, lo que sigue corre de un tirón.
+
 ### Paso 5 bis — Transcribir las cifras y cuadrarlas con el expediente
 
 Antes de contestar el cuestionario, con el PDF recién leído: el apartado «Incorrecciones» del
@@ -497,11 +532,13 @@ abras `estructura.json` o `cuentas.json` antes de transcribir.**
   (propiedad industrial, mobiliario) solo si estás seguro de la cuenta: el plan de un cliente no
   tiene por qué seguir el PGC, y entonces la diferencia es de la correspondencia, no de la
   memoria. Medido: los totales de un intangible cuadraban y su detalle por la cuenta del PGC no.
-  **Lo mismo con un componente del coste que el plan del cliente lleva fuera de su grupo**: en
-  una concesionaria, la activación financiera del intangible puede no estar en el grupo 20, y
-  cuadrar el coste contra `["20"]` da una diferencia igual a ese componente en todos los
-  ejercicios. Si una diferencia del cuadro coincide con una de sus filas, cuadra el cuadro por
-  `linea` (el valor neto contra el balance) y quita la cifra por cuentas.
+  **En una concesionaria, el coste del intangible no se cuadra por cuentas: solo el valor neto,
+  por `linea`.** La activación financiera del intangible suele ir fuera del grupo 20, y cuadrar
+  el coste contra `["20"]` da en todos los ejercicios una diferencia igual a ese componente: dos
+  registros seguidos lo hicieron así y tuvieron que quitarlo después del primer cuadre. Y en
+  general, con cualquier componente del coste que el plan del cliente lleve fuera de su grupo:
+  si una diferencia del cuadro coincide con una de sus filas, cuadra el cuadro por `linea` y
+  quita la cifra por cuentas.
 - **Si no sabes con seguridad qué cuentas recogen una cifra, no la incluyas.** La
   correspondencia que pongas sale en el papel para que el auditor la revise: una dudosa es
   una diferencia falsa.
@@ -691,17 +728,30 @@ sección que no existe—: corrígela; el Excel y el papel tampoco se generaría
 
 ### Paso 7 — Generar el Excel
 
-**Si los ficheros ya existen, una sola pregunta, antes de generar el Excel.** Mira si en
-`<expediente>\AsistenteIA\CuestionarioCuentasAnuales\` ya están el Excel de este paso o el Word
-del siguiente<!-- solo-cowork:alt=. --> —en Cowork, listando la carpeta conectada con `device_list_dir`; en
-local, en el disco—.<!-- /solo-cowork --> Si hay alguno, **pregunta al auditor una vez, para los dos**:
-sobrescribirlos, o guardar los nuevos con « (rehecho AAAA-MM-DD)» antes de la extensión, con la
-fecha de hoy. Ni los sobrescribas sin preguntar ni inventes otro sufijo: al repetir un
-procedimiento el mismo día, una ejecución pisó el papel y otra improvisó el nombre (registro del
-21/10/2026). Los nombres elegidos son los de todo lo que sigue —el `--xlsx` del paso 8<!-- solo-cowork -->, la
-bajada al expediente<!-- /solo-cowork --> y el sello—.<!-- solo-cowork --> En Cowork, `device_commit_files` va **sin
-`force`**; solo si el auditor eligió sobrescribir y el commit lo rechaza porque el fichero existe,
-repítelo con `force` y díselo.<!-- /solo-cowork -->
+**Los nombres de los ficheros se decidieron en el paso 5**, en la misma pregunta que el C12. Si
+entonces la carpeta `<expediente>\AsistenteIA\CuestionarioCuentasAnuales\` no tenía el Excel ni el
+Word de este cuestionario y ahora sí, pregunta ahora, **una vez para los dos**. Las opciones,
+según lo que haya:
+
+- **Sobrescribir.** Si en la carpeta ya hay, además de los originales, una pareja « (rehecho …)» de
+  hoy, ofrece las dos: sobrescribir la de hoy o los originales.
+- **Guardar aparte**, con « (rehecho AAAA-MM-DD)» antes de la extensión y la fecha del día en que
+  se decide. **Si ese nombre ya existe, « (rehecho AAAA-MM-DD 2)»**, y si también, « 3)»: el
+  primer número libre.
+
+Ni los sobrescribas sin preguntar ni inventes otro sufijo: al repetir un procedimiento el mismo
+día, una ejecución pisó el papel y otra improvisó el nombre (registro del 21/10/2026), y un
+segundo rehecho el mismo día obligó a preguntar con opciones que el skill no tenía (registro del
+05/12/2026). Los nombres elegidos son los de todo lo que sigue —el `--xlsx` del paso 8<!-- solo-cowork -->, la
+bajada al expediente<!-- /solo-cowork --> y el sello—.
+
+<!-- solo-cowork -->**En Cowork, sobrescribir tiene un paso más.** `device_commit_files` va **sin `force`**, y
+sobre un fichero que existe lo rechaza diciendo que esta conversación no ha leído su versión
+actual. **Súbelo entonces con `device_stage_files`** —el que se va a sustituir, por su nombre—,
+que devuelve su `mtimeMs`, y repite el commit con ese valor como `expectedMtimeMs`. Así se
+sustituyó la pareja en el registro del 05/12/2026, sin `force`. **`force` solo si eso también
+falla**, y díselo al auditor. Esas copias subidas quedan en el sandbox: el paso 9 dice qué hacer
+con ellas.<!-- /solo-cowork -->
 
 ```bash
 python "$SKILL/scripts/generar_xlsx.py" \
@@ -826,6 +876,14 @@ nombre y la versión que te da tu propio contexto; si no lo sabes, déjalo vací
 Word**: el Excel de importación no lleva el apartado y no se sella. **Sin esta llamada el papel
 queda con huecos que dicen «pendiente»**: no se da por entregado.
 
+**Lee en su respuesta `informacion_facilitada`.** Si es `0` y en el procedimiento sí se sirvieron
+datos —`contexto_expediente`, las consultas, las exportaciones—, no es un sello normal: el papel
+dice que la aplicación no tiene constancia de lo facilitado, que o no se sirvió nada o el MCP se
+reinició a mitad, y remite a `AsistenteIA\RegistroEmision.jsonl`, donde constan las
+exportaciones pero no las consultas. **Díselo al auditor así, como una carencia del papel**: el
+apartado de uso de IA no lista lo que se le dio a la herramienta. Pasó en el registro del
+05/12/2026, con 25 horas de pausa entre la última pregunta y la entrega.
+
 **Si en algún momento el MCP avisó de otra conversación con otro expediente o perfil en el
 mismo servidor** (paso 1) y el auditor decidió seguir, recuérdaselo al entregar: es lo primero
 que tiene que mirar si el apartado de uso de IA lista algo que este procedimiento no usó.
@@ -872,6 +930,21 @@ en el equipo del usuario (comprobado el 25/08/2026). Por eso los volcados van a 
 carpeta temporal del sistema y **nunca a `AsistenteIA`**, donde solo debe quedar
 el entregable. Si el borrado falla, di las rutas exactas de lo que queda.
 
+<!-- solo-cowork -->**Y en Cowork quedan además copias en el sandbox**, con datos del cliente, que ni
+`limpiar_exportaciones` ni el `rm -rf` de arriba tocan (registro del 05/12/2026):
+
+- en `/mnt/user-data/uploads/<carpeta conectada>/`, lo que subiste con `device_stage_files`: las
+  exportaciones de `_tmp_cowork`, el PDF si lo leíste desde ahí, y los ficheros del expediente
+  que subiste para sustituirlos (paso 7);
+- en `/mnt/user-data/outputs/`, el Excel y el Word, si los bajaste con `stagedPath`.
+
+Bórralos **por su nombre**, uno a uno —nunca la carpeta entera ni con comodín: en `uploads` puede
+haber cosas que subió el auditor—, **después** de que `device_commit_files` haya devuelto los dos
+ficheros en `written`. Lo de `uploads` suele ser de solo lectura: si no se deja, **dile al auditor
+qué queda y dónde**, con las rutas, como lo que es —copias dentro del entorno de esta
+conversación, no en su equipo—. No lo des por limpio sin haberlo intentado.
+
+<!-- /solo-cowork -->
 
 ---
 
@@ -910,7 +983,9 @@ archivo del encargo. El papel de trabajo ya lo recoge, pero tenlo presente al ex
 | El saldo auditado no casa, cuenta a cuenta, con los asientos de ajuste | se cuadra contra el saldo auditado igualmente, con un aviso que da las cifras de las cuentas y cuántos apuntes de ajuste tiene el expediente (o que no tiene ninguno); se traslada al auditor, no se regenera |
 | Una entrada de sección entera de `respuestas.json` no vale (no es `3`, sin motivo, sección que no existe) | `--faltan`, `generar_xlsx.py` y `generar_papel.py` paran con `2` y dicen cuál: se corrige |
 | `sellar_uso_ia` dice que no hay huecos | el papel ya estaba sellado o no es el que escribió el script: no lo repitas, dilo |
-| `sellar_uso_ia` dice que no tiene constancia de lo facilitado | o no se sirvió nada por el plugin, o el MCP se reinició a mitad: el papel lo dice y remite a `RegistroEmision.jsonl`; cuéntaselo al auditor tal cual |<!-- solo-cowork -->
+| `sellar_uso_ia` devuelve `informacion_facilitada: 0` en un procedimiento que sí sirvió datos | el MCP se reinició a mitad, casi siempre en una pausa larga: el papel dice que no hay constancia y remite a `RegistroEmision.jsonl`; se le dice al auditor como carencia del apartado de uso de IA |
+| Al empezar, el MCP avisa de otro MCP de Gesia en otra instalación | se dice en ese momento; si es de otra aplicación (`.codex`), se sigue; si es de esta misma, se para hasta que quede uno |<!-- solo-cowork -->
+| En Cowork quedan copias en `/mnt/user-data/uploads` y `/mnt/user-data/outputs` después de entregar | se borran por su nombre; lo que no se deja borrar se le dice al auditor con sus rutas |
 | La carpeta del expediente no está conectada a la sesión (Cowork) | `device_request_folder_access` sobre la carpeta que contiene el `.gs3`, y sobre la de `_tmp_cowork` si es otra, **antes del paso 3**; si no se concede, **para** y se dice |
 | `device_stage_files` falla por permisos (Cowork) | `device_request_folder_access` sobre la raíz conectada y un reintento; si vuelve a fallar, **para** y se dice |
 | `device_commit_files` da error con una de las dos formas, `stagedPath` o `fileUuid` (Cowork) | se usa la otra, una vez; si también falla, se le dice al auditor con la ruta de los ficheros en el sandbox |

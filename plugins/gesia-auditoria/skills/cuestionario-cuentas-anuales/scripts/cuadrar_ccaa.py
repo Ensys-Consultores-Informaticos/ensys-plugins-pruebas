@@ -19,7 +19,9 @@ Salidas:
 from __future__ import annotations
 
 import argparse
+import errno
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -94,6 +96,25 @@ def main() -> int:
     salida = Path(a.salida)
     salida.parent.mkdir(parents=True, exist_ok=True)
     salida.write_text(json.dumps(res, ensure_ascii=False, indent=1, allow_nan=False), encoding="utf-8")
+
+    codigo = 2 if res["estado"] != "realizado" else (1 if res.get("avisos") else 0)
+    try:
+        _informe(salida, res)
+        sys.stdout.flush()
+    except OSError as exc:
+        # Quien leia la pantalla cerro la tuberia antes de tiempo (`| head`). cuadre.json ya esta
+        # escrito y el resultado no cambia: sin traceback, que se leia como un fallo del cuadre y
+        # obligo a repetirlo (registro del 05/12/2026). En Windows la misma situacion llega como
+        # EINVAL, no como EPIPE. Lo que quede por vaciar va a devnull, para que el cierre del
+        # interprete no vuelva a fallar al escribirlo.
+        if not isinstance(exc, BrokenPipeError) and exc.errno not in (errno.EPIPE, errno.EINVAL):
+            raise
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+    return codigo
+
+
+def _informe(salida: Path, res: dict) -> None:
+    """Lo que el modelo lee en pantalla: el resumen y las listas acotadas."""
     print(f"Escrito: {salida}")
 
     if res["estado"] != "realizado":
@@ -101,7 +122,7 @@ def main() -> int:
         print("Díselo al auditor tal cual. El papel lo recoge si le pasas este cuadre.json.")
         for av in res.get("avisos", []):
             print("  Aviso: " + av)
-        return 2
+        return
 
     r = res["resumen"]
     e, c = r["estados"], r["cuadros"]
@@ -131,7 +152,6 @@ def main() -> int:
         print("\nAVISOS (al auditor en la entrega, tal cual):")
         for av in avisos:
             print("  - " + av)
-    return 1 if avisos else 0
 
 
 if __name__ == "__main__":
