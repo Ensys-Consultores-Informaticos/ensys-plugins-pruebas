@@ -626,9 +626,17 @@ expediente, aunque el script diga que lo ha escrito.<!-- /solo-cowork -->
 `<expediente>\AsistenteIA\IdentificacionRiesgos\` (<!-- solo-cowork:alt=en el sistema de ficheros -->en Cowork, con `device_list_dir` de esa
 carpeta conectada; en local, en el sistema de ficheros<!-- /solo-cowork -->). Si existe, **pregunta**: sobrescribirlo o guardar el nuevo
 como `Riesgos <CLIENTE> <EJERCICIO> (rehecho AAAA-MM-DD).docx`, con la fecha de hoy.
-Nunca se sobrescribe sin preguntar.<!-- solo-cowork --> En `device_commit_files` no uses `force` salvo que haya
-elegido sobrescribir y el commit lo rechace por existir.<!-- /solo-cowork --> El nombre elegido va en `--salida` y es la
+Nunca se sobrescribe sin preguntar. El nombre elegido va en `--salida` y es la
 ruta final de todo lo que sigue, el sellado incluido.
+
+<!-- solo-cowork -->**En Cowork, sobrescribir tiene un paso más.** `device_commit_files` va **sin `force`**, y
+sobre un fichero que existe lo rechaza diciendo que esta conversación no ha leído su versión
+actual. **Súbelo entonces con `device_stage_files`** —el informe que se va a sustituir, por su
+nombre—, que devuelve su `mtimeMs`, y repite el commit con ese valor como `expectedMtimeMs`. Así
+se sustituyó en otro procedimiento, en el registro del 05/12/2026, sin `force`. **`force` solo si
+eso también falla**, y díselo al auditor. La copia subida queda en `/mnt/user-data/uploads/`:
+bórrala por su nombre cuando el commit haya escrito el informe, y si no se deja, dile al auditor que
+queda ahí, dentro del entorno de esta conversación y no en su equipo.<!-- /solo-cowork -->
 
 `--generado` lo pones tú: nada aquí lee el reloj. **`--catalogo` es obligatorio**,
 igual que en el paso anterior, y **`--avisos` también**: es el JSON que dejó la

@@ -237,10 +237,17 @@ literal, nunca `"$TRABAJO"/*.html`—, que devuelve un `fileUuid`, y `device_com
 device_commit_files → "<carpeta del manual>/AsistenteIA/ManualCalidad/<PÁGINA>"
 ```
 
-`device_commit_files` va **sin `force`**; solo si el usuario eligió sustituirla y el commit lo
-rechaza porque el fichero existe, repítelo con `force` y díselo. **La página buena es la de la
-carpeta del manual**: la copia del chat no abre las plantillas, porque los enlaces son relativos
-a la carpeta del manual.
+**La página buena es la de la carpeta del manual**: la copia del chat no abre las plantillas,
+porque los enlaces son relativos a la carpeta del manual.
+
+**Sustituir la página tiene un paso más.** `device_commit_files` va **sin `force`**, y sobre un
+fichero que existe lo rechaza diciendo que esta conversación no ha leído su versión actual. Si el
+usuario eligió sustituirla, **súbela entonces con `device_stage_files`** —la página que hay, por
+su nombre—, que devuelve su `mtimeMs`, y repite el commit con ese valor como `expectedMtimeMs`.
+Así se sustituyó en otro procedimiento, en el registro del 05/12/2026, sin `force`. **`force`
+solo si eso también falla**, y díselo. La copia subida queda en `/mnt/user-data/uploads/`:
+bórrala por su nombre cuando el commit haya escrito la página, y si no se deja, dile al usuario
+que queda ahí, dentro del entorno de esta conversación y no en su equipo.
 
 **Si `device_commit_files` la rechaza porque la carpeta no está conectada** («not inside a folder
 connected to Cowork»), la entrega es a mano: la página ya está en el chat por `SendUserFile`, y

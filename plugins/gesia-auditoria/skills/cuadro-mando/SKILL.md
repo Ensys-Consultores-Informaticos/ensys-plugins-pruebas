@@ -181,9 +181,16 @@ Cowork, listando la carpeta conectada con `device_list_dir`; en local, en el dis
 Si lo hay, **pregunta al auditor** si lo sustituye —lo habitual en un cuadro de mando, que es
 una foto del momento— o si guarda el nuevo con « (rehecho AAAA-MM-DD)» antes de la extensión,
 con la fecha de hoy. Ni lo sustituyas sin preguntar ni inventes otro sufijo. El nombre elegido
-es el de todo lo que sigue.<!-- solo-cowork --> En Cowork, `device_commit_files` va **sin
-`force`**; solo si el auditor eligió sustituirlo y el commit lo rechaza porque el fichero
-existe, repítelo con `force` y díselo.<!-- /solo-cowork -->
+es el de todo lo que sigue.
+
+<!-- solo-cowork -->**En Cowork, sustituir la página tiene un paso más.** `device_commit_files` va **sin
+`force`**, y sobre un fichero que existe lo rechaza diciendo que esta conversación no ha leído su
+versión actual. **Súbela entonces con `device_stage_files`** —la página que se va a sustituir, por
+su nombre—, que devuelve su `mtimeMs`, y repite el commit con ese valor como `expectedMtimeMs`. Así
+se sustituyó en otro procedimiento, en el registro del 05/12/2026, sin `force`. **`force` solo si
+eso también falla**, y díselo al auditor. La copia subida queda en `/mnt/user-data/uploads/`:
+bórrala por su nombre cuando el commit haya escrito la página, y si no se deja, dile al auditor
+que queda ahí, dentro del entorno de esta conversación y no en su equipo.<!-- /solo-cowork -->
 
 ```bash
 python "$SKILL/scripts/generar_cuadro.py" --datos "$TRABAJO" --generado "<fecha de hoy, AAAA-MM-DD>" \

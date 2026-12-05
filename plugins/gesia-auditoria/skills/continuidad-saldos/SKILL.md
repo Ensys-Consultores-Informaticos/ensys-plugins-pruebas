@@ -333,9 +333,16 @@ Si lo hay, **pregunta al auditor** si lo sobrescribe o si guarda el nuevo con «
 AAAA-MM-DD)» antes de la extensión, con la fecha de hoy. Ni lo sobrescribas sin preguntar ni
 inventes otro sufijo: al repetir un procedimiento el mismo día, una ejecución pisó el papel y otra
 improvisó el nombre (registro del 21/10/2026). El nombre elegido es el de todo lo que sigue
-—<!-- solo-cowork -->la bajada al expediente, <!-- /solo-cowork -->el sello y la recuperación de nombres—.<!-- solo-cowork --> En
-Cowork, `device_commit_files` va **sin `force`**; solo si el auditor eligió sobrescribir y el
-commit lo rechaza porque el fichero existe, repítelo con `force` y díselo.<!-- /solo-cowork -->
+—<!-- solo-cowork -->la bajada al expediente, <!-- /solo-cowork -->el sello y la recuperación de nombres—.
+
+<!-- solo-cowork -->**En Cowork, sobrescribir tiene un paso más.** `device_commit_files` va **sin `force`**, y
+sobre un fichero que existe lo rechaza diciendo que esta conversación no ha leído su versión
+actual. **Súbelo entonces con `device_stage_files`** —el papel que se va a sustituir, por su
+nombre—, que devuelve su `mtimeMs`, y repite el commit con ese valor como `expectedMtimeMs`. Así
+se sustituyó en otro procedimiento, en el registro del 05/12/2026, sin `force`. **`force` solo si
+eso también falla**, y díselo al auditor. La copia subida queda en `/mnt/user-data/uploads/`:
+bórrala por su nombre cuando el commit haya escrito el papel, y si no se deja, dile al auditor que
+queda ahí, dentro del entorno de esta conversación y no en su equipo.<!-- /solo-cowork -->
 
 ```bash
 python "$SKILL/scripts/generar_papel.py" --resultado "$TRABAJO/resultado.json" \

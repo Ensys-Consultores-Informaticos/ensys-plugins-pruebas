@@ -120,7 +120,8 @@ se paró. Así se hace bien, y en este orden:
    `device_commit_files` → `<expediente>/AsistenteIA/EstadosFinancieros/<fichero>`.
    **Cada papel por su nombre exacto, uno a uno, nunca con un comodín**: un `*.xlsx` arrastra
    lo que haya en la carpeta, y en una sesión real se llevó el papel de otro skill al expediente.
-   El nombre es el que quedó elegido en el paso 5 si alguno ya existía, y sin `force` (paso 5).
+   El nombre es el que quedó elegido en el paso 5 si alguno ya existía, y sin `force`: el paso 5
+   dice cómo se sustituye uno que existe.
 5. **Sella y recupera los nombres en el equipo** de cada papel ya bajado, en la entrega
    (paso 6): `sellar_uso_ia` y `rehidratar`, sobre la ruta de Windows del expediente.
 6. **Al terminar, `limpiar_exportaciones(procedimiento = "estados-financieros")`**: borra lo
@@ -266,9 +267,17 @@ el sufijo lo llevan todos, para que se vea que van juntos. Ni los sobrescribas s
 inventes otro sufijo: al repetir un procedimiento el mismo día, una ejecución pisó el papel y otra
 improvisó el nombre (registro del 21/10/2026). Los nombres elegidos son los de todo lo que sigue
 —los `--salida` de los pasos 5 a 5 quater,<!-- solo-cowork --> la bajada al expediente,<!-- /solo-cowork --> el
-sello y la recuperación de nombres—.<!-- solo-cowork --> En Cowork, `device_commit_files` va **sin `force`**;
-solo si el auditor eligió sobrescribir y el commit lo rechaza porque el fichero existe, repítelo
-con `force` y díselo.<!-- /solo-cowork -->
+sello y la recuperación de nombres—.
+
+<!-- solo-cowork -->**En Cowork, sobrescribir tiene un paso más.** `device_commit_files` va **sin `force`**, y
+sobre un fichero que existe lo rechaza diciendo que esta conversación no ha leído su versión
+actual. **Súbelos entonces con `device_stage_files`** —los papeles que se van a sustituir, cada uno
+por su nombre—, que devuelve el `mtimeMs` de cada uno, y repite el commit con cada valor como
+`expectedMtimeMs` de su fichero. Así se sustituyeron dos ficheros en otro procedimiento, en el
+registro del 05/12/2026, sin `force`. **`force` solo si eso también falla**, y díselo al auditor.
+Las copias subidas quedan en `/mnt/user-data/uploads/`: bórralas por su nombre cuando el commit
+haya escrito los papeles, y si no se dejan, dile al auditor que quedan ahí, dentro del entorno de
+esta conversación y no en su equipo.<!-- /solo-cowork -->
 
 ```bash
 python "$SKILL/scripts/generar_papel.py" \
